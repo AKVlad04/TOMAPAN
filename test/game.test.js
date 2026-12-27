@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { REVEAL_MS, command, createRoom, join, leave, publicState, setOffline, tick } from "../src/game.js";
+import { NOBODY, hashPassword, verifyPassword } from "../src/password.js";
 import { pickLetter, scoreRound } from "../src/scoring.js";
 import { check } from "../src/validation.js";
 import { revealMs, stopRule } from "../public/shared/rules.js";
@@ -354,4 +355,21 @@ test("personajul preferat se respectă dacă e liber; în lobby se poate schimba
   assert.deepEqual(chars(), [7, 0, 1]);
   look(4);
   assert.deepEqual(chars(), [7, 4, 1]);
+});
+
+test("parola: hash cu salt diferit, verificare corectă, username inexistent", async () => {
+  const [a, b] = await Promise.all([hashPassword("parolă bună 1"), hashPassword("parolă bună 1")]);
+  assert.notEqual(a, b);
+  assert.ok(!a.includes("parol"));
+  assert.equal(await verifyPassword("parola\u0306 bună 1", a), true); // ă scris din două caractere
+  assert.equal(await verifyPassword("parolă bună 2", a), false);
+  assert.equal(await verifyPassword("", NOBODY), false);
+});
+
+test("contul rămâne în cameră, dar nu se publică", () => {
+  const room = createRoom("ABCDEF", 0);
+  join(room, token(1), "Vlad", 0, { char: 3 }, "id-permanent");
+  join(room, token(2), "Invitat", 0);
+  assert.deepEqual(room.players.map((p) => p.user), ["id-permanent", null]);
+  assert.ok(!JSON.stringify(publicState(room, 0)).includes("id-permanent"));
 });

@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { renderSVG } from "uqr";
+import { accounts, userIdOf } from "./accounts.js";
+import { hashPassword, verifyPassword } from "./password.js";
 import { command, createRoom, isExpired, join, nextWake, publicState, setOffline, tick } from "./game.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -24,10 +26,16 @@ export default {
       }
       return new Response("Încearcă din nou.", { status: 503 });
     }
+    if (/^\/api\/account(\/|$)/.test(url.pathname)) return accounts(request, env, url);
     const [, code, action] = url.pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\/(ws|qr\.svg)$/) || [];
     if (action === "ws") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response(null, { status: 426 });
-      return env.ROOMS.getByName(code).fetch(request);
+      // Camera primește doar ID-ul contului, verificat aici; cookie-ul de sesiune nu ajunge la ea.
+      const headers = new Headers(request.headers), user = await userIdOf(request, env, url);
+      headers.delete("Cookie");
+      headers.delete("X-User");
+      if (user) headers.set("X-User", user);
+      return env.ROOMS.getByName(code).fetch(new Request(request, { headers }));
     }
     if (action === "qr.svg") {
       return new Response(renderSVG(`${url.origin}/?room=${code}`), {
@@ -57,10 +65,10 @@ export class Room extends DurableObject {
     return true;
   }
 
-  fetch() {
+  fetch(request) {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ at: Date.now() });
+    server.serializeAttachment({ at: Date.now(), user: request.headers.get("X-User") });
     if (!this.room) server.close(GONE, "Camera nu există sau a expirat.");
     else if (this.ctx.getWebSockets().length > MAX_SOCKETS) server.close(REFUSED, "Prea multe conexiuni.");
     return new Response(null, { status: 101, webSocket: client });
@@ -77,11 +85,11 @@ export class Room extends DurableObject {
       return ws.close(REFUSED, "Mesaj invalid.");
     }
     const now = Date.now();
-    const { id } = ws.deserializeAttachment();
+    const { id, user } = ws.deserializeAttachment();
 
     if (msg.t === "join") {
       if (id) return;
-      const res = join(this.room, msg.token, msg.name, now, msg.look);
+      const res = join(this.room, msg.token, msg.name, now, msg.look, user);
       if (res.error) return ws.close(REFUSED, res.error);
       for (const other of this.ctx.getWebSockets()) {
         if (other.deserializeAttachment().id !== res.id) continue;
@@ -203,4 +211,32 @@ export class Proposals extends DurableObject {
       this.ctx.storage.sql.exec("INSERT OR IGNORE INTO proposals VALUES (?, ?, ?, ?)", category, id, name, Date.now());
     }
   }
+}
+
+/** Numără încercările pentru o cheie (adresă, cont) și calculează parolele: aici un apel are 30 s de CPU, nu 10 ms ca în Worker-ul Free. */
+export class Guard extends DurableObject {
+  /** Întoarce 0 dacă încercarea e permisă, altfel câte milisecunde mai sunt de așteptat. */
+  async take(max, ms) {
+    const now = Date.now();
+    let { count, until } = (await this.ctx.storage.get("tries")) ?? { count: 0, until: 0 };
+    if (now >= until) {
+      count = 0;
+      until = now + ms;
+      this.ctx.storage.setAlarm(until);
+    }
+    if (count >= max) return until - now;
+    this.ctx.storage.put("tries", { count: count + 1, until });
+    return 0;
+  }
+
+  async clear() {
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  alarm() { return this.clear(); }
+
+  hash(password) { return hashPassword(password); }
+
+  verify(password, stored) { return verifyPassword(password, stored); }
 }

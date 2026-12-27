@@ -1,7 +1,7 @@
 // Starea unei camere și toate tranzițiile ei. Funcții pure față de rețea: primesc camera și ora curentă.
 // Faze: lobby → starting → playing → (grace) → collecting → results → ... → finished → lobby
 import {
-  CATEGORIES, LETTERS, SETTINGS, MIN_PLAYERS, MAX_PLAYERS, MAX_NAME, MAX_ANSWER, countFilled, revealMs, stopRule,
+  CATEGORIES, LETTERS, SETTINGS, MIN_PLAYERS, MAX_PLAYERS, MAX_ANSWER, cleanName, countFilled, isChar, revealMs, stopRule,
 } from "../public/shared/rules.js";
 import { pickLetter, scoreCells, scoreRound } from "./scoring.js";
 import { toKey } from "./text.js";
@@ -56,8 +56,9 @@ const active = (room) => room.players.filter((p) => !p.left);
 const online = (room) => active(room).filter((p) => p.offlineSince == null);
 const byId = (room, id) => active(room).find((p) => p.id === id);
 
-export function join(room, token, rawName, now, look) {
-  const name = String(rawName || "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
+/** `token` e locul din această cameră; `user` e ID-ul permanent al contului, dacă există, și nu se publică celorlalți. */
+export function join(room, token, rawName, now, look, user = null) {
+  const name = cleanName(rawName);
   if (!name) return { error: "Introdu un nume." };
   if (typeof token !== "string" || token.length < 16 || token.length > 64) return { error: "Sesiune invalidă." };
 
@@ -72,6 +73,7 @@ export function join(room, token, rawName, now, look) {
     room.players.push(player);
   }
   const taken = active(room).filter((p) => p !== player).map((p) => p.name);
+  player.user = user;
   player.name = name;
   for (let i = 2; taken.includes(player.name); i++) player.name = `${name} ${i}`;
   player.char = pickCharacter(room, player, look?.char);
@@ -358,7 +360,7 @@ export function command(room, id, msg, now) {
   if (msg.t === "look") {
     if (room.phase !== "lobby") return;
     const char = msg.look?.char;
-    if (!Number.isInteger(char) || char < 0 || char >= MAX_PLAYERS) return;
+    if (!isChar(char)) return;
     if (active(room).some((p) => p !== player && p.char === char)) return { error: "Personajul e deja luat. Alege altul." };
     player.char = char;
     return;

@@ -1,4 +1,4 @@
-import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS, REVEAL, SETTINGS, countFilled, revealMs, stopRule } from "./shared/rules.js";
+import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS, PASSWORD, REVEAL, SETTINGS, USERNAME, cleanName, countFilled, revealMs, stopRule } from "./shared/rules.js";
 import { connect } from "./net.js";
 import { CROWN, ICON, TINT, guy, logo } from "./art.js";
 import { $, app, calm, clamp, count, esc, fitText, html, mount, replay, screen, shake, sync } from "./ui.js";
@@ -13,7 +13,7 @@ let finalSentFor = -1;
 let saveTimer = null;
 
 // Ce ține doar de acest telefon, nu de cameră.
-let view = "home"; // ecranul dinaintea camerei: home, name, join, create
+let view = "home"; // ecranul dinaintea camerei: home, name, join, create, login, signup, profile, password
 let intent = null; // ce urmează după nume: { code } sau { create: true }
 let creating = false;
 let rules = Object.fromEntries(Object.entries(SETTINGS).map(([k, s]) => [k, s.default]));
@@ -61,10 +61,33 @@ function getToken() {
 }
 const token = getToken();
 let myName = store("tomapan_name") || "";
-/** Înfățișarea aleasă pe acest telefon; se trimite întreagă la intrare. Personalizarea din M6 adaugă câmpuri aici. */
+/** Înfățișarea invitatului, aleasă pe acest telefon; se trimite întreagă la intrare. */
 let look = {};
 try { look = JSON.parse(store("tomapan_look")) ?? {}; } catch { /* valoare stricată: alegem din nou */ }
 const setLook = (change) => { look = { ...look, ...change }; store("tomapan_look", JSON.stringify(look)); };
+
+// ---------- contul ----------
+
+/** Profilul celui autentificat sau null pentru invitat. Sesiunea stă într-un cookie HttpOnly, pe care pagina nu îl vede. */
+let user = null;
+async function api(method, path, body) {
+  let res, data;
+  try {
+    res = await fetch(`/api/account${path}`, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body), signal: AbortSignal.timeout?.(8000) });
+    data = await res.json();
+  } catch {
+    throw new Error("Nu ajung la server. Verifică internetul.");
+  }
+  if (!res.ok) {
+    if (res.status === 401 && user) { user = null; if (!net) show("login"); }
+    throw Object.assign(new Error(data.error), { status: res.status });
+  }
+  user = data.user;
+}
+const loaded = api("GET", "").catch(() => { /* fără conturi se joacă în continuare ca invitat */ });
+
+/** Cu ce intră în cameră: profilul contului sau numele și personajul de pe acest telefon. */
+const myself = () => user ?? { name: myName, char: look.char };
 
 // ---------- anunțuri și întrebări ----------
 
@@ -103,12 +126,14 @@ app.addEventListener("click", (e) => {
 
 // ---------- intrare și ieșire ----------
 
-function show(name) { view = name; route(); }
+/** Anunțul vechi nu trece pe ecranul următor; cine are ceva de spus o face după `show`. */
+function show(name) { view = name; note(""); route(); }
 
 /** Fără nume nu se intră nicăieri: îl cerem o singură dată, apoi continuăm. */
-function begin(next) {
+async function begin(next) {
   intent = next;
-  if (!myName) return show("name");
+  await loaded;
+  if (!myself().name) return show("name");
   if (next.create) return show("create");
   enter(next.code);
 }
@@ -143,15 +168,15 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    code, token, name: myName, look,
+    code, token, name: myself().name, look: user ? { char: user.char } : look,
     onMessage,
     onOnline: (ok) => { lost = !ok && Boolean(state); showNote(); },
     onClosed: (reason) => {
       const inside = Boolean(state);
       reset();
       intent = { code };
-      note(reason || "Conexiunea s-a închis.");
       show(inside ? "home" : "join");
+      note(reason || "Conexiunea s-a închis.");
     },
   });
   route();
@@ -195,7 +220,8 @@ function onMessage(msg) {
   clockOffset = Math.max(clockOffset, msg.now - Date.now());
   if (draft.seq !== msg.seq) draft = { seq: msg.seq, answers: {}, at: {} };
   if (before?.seq !== msg.seq) { after = "standings"; page = 0; seen = {}; }
-  if (!before && msg.phase === "lobby" && look.char != null && self().char !== look.char) note("Personajul tău e deja luat. Atinge-l pe cel primit ca să alegi altul.");
+  // Doar la prima intrare: după refresh, personajul din cameră poate fi altul pentru că așa a ales.
+  if (!before && msg.phase === "lobby" && msg.code !== store("tomapan_room") && myself().char != null && self().char !== myself().char) note("Personajul tău e deja luat. Atinge-l pe cel primit ca să alegi altul.");
   if (before && before.phase !== msg.phase) note("");
   if (before && before.host !== me && msg.host === me) note("Acum ești gazda camerei.");
   store("tomapan_room", msg.code);
@@ -281,6 +307,106 @@ function greet(ctx, button, char, rest) {
 /** Privirea personajului, în procente din cât se pot mișca pupilele. */
 function glance(svg, x, y) { svg.style.setProperty("--lx", `${x * 4}px`); svg.style.setProperty("--ly", `${y * 4}px`); }
 
+/** Personajul mare urmărește degetul. */
+function follow(ctx, hero) {
+  ctx.el.addEventListener("pointermove", (e) => {
+    const a = hero.getBoundingClientRect();
+    glance(hero, clamp((e.clientX - a.left - a.width / 2) / a.width, -1, 1), clamp((e.clientY - a.top - a.height / 2) / a.height, -1, 1));
+  });
+}
+/** Schimbă personajul mare; cel nou intră din partea din care a fost ales. */
+function swap(hero, char, from) {
+  hero.innerHTML = guy(char, "happy");
+  hero.style.setProperty("--t", TINT[char]);
+  if (from && !calm) hero.firstElementChild.animate([{ transform: `translateX(${from * 60}%) scale(.8)`, opacity: 0 }, { transform: "translateX(-4%) scale(1.04,.97)", opacity: 1, offset: 0.65 }, { transform: "none" }], { duration: 320, easing: "ease-out" });
+}
+
+/**
+ * Ecranele cu parolă. Personajul păzește intrarea: citește ce scrii, închide ochii la parolă și spune ce nu a mers.
+ * `blame` leagă un răspuns al serverului de câmpul vinovat.
+ */
+function gate(ctx, { title, back, side = "", char, pick, hello, fields, go, blame = {}, submit, cheer }) {
+  ctx.el.classList.add("gate");
+  ctx.el.innerHTML = `${top(title, `data-view="${back}"`, side)}<form novalidate><p class="say" id="say" role="status">${hello}</p>
+    <div class="door"><button class="hero" type="button" aria-label="Salută personajul"></button>${pick ? `<button type="button" data-step="-1" aria-label="Personajul anterior">${ICON.back}</button><button type="button" data-step="1" aria-label="Personajul următor">${ICON.next}</button>` : ""}</div>
+    <div class="fields">${user ? `<input hidden name="username" autocomplete="username" value="${esc(user.username)}" />` : ""}${fields.map((f) => `<div class="field"><label for="${f.id}">${f.label}</label><input id="${f.id}" name="${f.id}" type="${f.secret ? "password" : "text"}" autocomplete="${f.auto}" maxlength="${f.secret ? PASSWORD.max : 20}" aria-describedby="say" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" />${f.secret ? `<button type="button" class="peep" aria-pressed="false" aria-label="Arată: ${f.label}">Arată</button>` : ""}</div>`).join("")}</div><div class="bar"><button>${go}</button></div></form>`;
+  const hero = ctx.$(".hero"), say = ctx.$(".say"), button = ctx.$(".bar button"), inputs = fields.map((f) => ctx.$(`#${f.id}`));
+  let busy = false;
+  const face = () => {
+    const i = inputs.indexOf(document.activeElement), hidden = inputs[i]?.type === "password";
+    mood($(".guy", hero), hidden ? "shy" : "happy");
+    if (i >= 0 && !hidden) glance(hero, clamp(inputs[i].value.length / 8 - 1, -1, 1), 1);
+  };
+  const talk = (text, bad = false) => { say.textContent = text; ctx.el.classList.toggle("bad", bad); };
+  const refuse = (text, i) => {
+    talk(text, true);
+    inputs.forEach((x, k) => x.setAttribute("aria-invalid", k === i));
+    if (i != null) { inputs[i].focus(); inputs[i].select(); shake(inputs[i].parentNode); }
+    const svg = $(".guy", hero);
+    mood(svg, "worry");
+    svg.style.transformOrigin = "50% 100%";
+    if (!calm) svg.animate([0, -11, 10, -9, 7, -3, 0].map((r) => ({ transform: `translateX(${r}%) rotate(${r / 2}deg)` })), { duration: 620, easing: "ease-in-out" });
+  };
+  swap(hero, char);
+  follow(ctx, hero);
+  ctx.on("click", ".hero", () => greet(ctx, hero, char, "happy"));
+  ctx.on("click", "[data-step]", (b) => {
+    const d = Number(b.dataset.step);
+    swap(hero, char = (char + d + MAX_PLAYERS) % MAX_PLAYERS, d);
+  });
+  ctx.on("focusin", ".field input", (i) => { if (!ctx.el.classList.contains("bad")) talk(fields[inputs.indexOf(i)].hint); face(); });
+  ctx.on("focusout", ".field input", () => ctx.after(0, () => { if (!busy && !ctx.el.classList.contains("bad")) face(); }));
+  ctx.on("input", ".field input", (i) => {
+    inputs.forEach((x) => x.removeAttribute("aria-invalid"));
+    talk(fields[inputs.indexOf(i)].hint);
+    face();
+  });
+  // Fără asta, atingerea butonului ar închide tastatura înainte să se vadă parola.
+  ctx.on("pointerdown", ".peep", (_, e) => e.preventDefault());
+  ctx.on("click", ".peep", (b) => {
+    const input = b.previousElementSibling, open = input.type === "password";
+    input.type = open ? "text" : "password";
+    b.textContent = open ? "Ascunde" : "Arată";
+    b.setAttribute("aria-pressed", open);
+    face();
+  });
+  ctx.on("submit", "form", async (_, e) => {
+    e.preventDefault();
+    if (busy) return;
+    const values = inputs.map((x, i) => (fields[i].secret ? x.value : x.value.trim()));
+    for (const [i, f] of fields.entries()) {
+      const wrong = values[i] ? f.check?.(values[i], values) : f.empty;
+      if (wrong) return refuse(wrong, i);
+    }
+    busy = button.disabled = true;
+    try {
+      await submit(values, char);
+      if (screen().el !== ctx.el) return;
+      document.activeElement?.blur?.();
+      cheer();
+    } catch (e) {
+      if (screen().el === ctx.el) refuse(e.message, blame[e.status]);
+      else note(e.message);
+    } finally {
+      busy = button.disabled = false;
+    }
+  });
+}
+/** Reușita ocupă tot ecranul o clipă, ca verdictul de la vot. */
+function welcome(ctx, title) {
+  const box = html(`<div class="verdict won" role="status"><h1>${title}</h1><div class="jury"><div>${guy(user.char, "win")}<span>${esc(user.name)}</span></div></div></div>`);
+  ctx.el.replaceChildren(box);
+  fitText($("h1", box), Math.round(clamp(ctx.el.clientWidth * 0.19, 44, 78)), 30, () => ctx.el.clientWidth - 32);
+  if (!calm) {
+    shake(box, true);
+    const svg = $(".guy", box);
+    svg.style.transformOrigin = "50% 100%";
+    svg.animate(GESTURES[5].frames, { duration: 1000, delay: 200, easing: "ease-in-out" });
+  }
+  ctx.after(1500, () => (intent ? begin(intent) : show("home")));
+}
+const shortPassword = (v) => (v.length < PASSWORD.min ? `Parola are cel puțin ${PASSWORD.min} caractere.` : "");
+
 const OPTION = {
   rounds: { name: "Runde", big: (v) => v || "∞", text: (v) => (v ? `${v} runde` : "runde nelimitate") },
   seconds: { name: "Secunde pe rundă", big: (v) => v || "∞", text: (v) => (v ? `${v} de secunde` : "fără limită de timp") },
@@ -306,9 +432,16 @@ const judged = (c) => (c.status === "corrected" ? c.name : written(c));
 const screens = {
   home(ctx) {
     const crowd = [5, 7, 3, 8, 6, 1, 4, 9, 0, 2];
-    ctx.el.innerHTML = `<button class="about" type="button">Despre joc</button><button class="meBtn nameBtn" aria-label="Schimbă numele">${ICON.me}<span>${esc(myName) || "Numele tău"}</span></button>${logo()}<div class="belt" aria-hidden="true"><div>${[0, 1].map(() => CATEGORIES.map((c) => `<span>${ICON[c.id]}${c.label}</span>`).join("")).join("")}</div></div>
+    ctx.el.innerHTML = `<button class="about" type="button">Despre joc</button><button class="tag"></button>${logo()}<div class="belt" aria-hidden="true"><div>${[0, 1].map(() => CATEGORIES.map((c) => `<span>${ICON[c.id]}${c.label}</span>`).join("")).join("")}</div></div>
       <div class="crowd" aria-hidden="true">${crowd.map((c, i) => `<button tabindex="-1" data-c="${c}" style="--i:${i}">${guy(c, i % 3 ? "happy" : "calm")}</button>`).join("")}</div><div class="bar split"><button class="new">Creează cameră</button><button data-view="join">Intră</button></div>`;
-    ctx.on("click", ".nameBtn", () => { intent = null; show("name"); });
+    const tag = ctx.$(".tag");
+    const paint = () => {
+      const { name, char } = myself();
+      tag.innerHTML = `${guy(char ?? 6, "happy")}<span>${name ? `<b>${esc(name)}</b>` : ""}${user ? "<small>Profilul tău</small>" : "<small class=\"in\">Intră în cont</small>"}</span>`;
+      tag.style.setProperty("--t", TINT[char ?? 6]);
+    };
+    paint();
+    ctx.on("click", ".tag", async () => { intent = null; await loaded; show(user ? "profile" : "login"); });
     ctx.on("click", ".new", () => begin({ create: true }));
     const mates = ctx.$$(".crowd button"), rest = (b) => (mates.indexOf(b) % 3 ? "happy" : "calm");
     const free = (b) => { const svg = $(".guy", b); svg.style.removeProperty("--lx"); svg.style.removeProperty("--ly"); };
@@ -341,13 +474,83 @@ const screens = {
     };
     ctx.el.addEventListener("pointermove", look);
     ctx.el.addEventListener("pointerdown", look);
+    return paint;
   },
 
-  /** Numele și personajul înainte de cameră; din lobby, doar personajul, cu cele ocupate marcate. */
+  login(ctx) {
+    gate(ctx, {
+      title: "Intră în cont", back: intent ? "name" : "home", side: '<button class="chip" data-view="signup">Cont nou</button>',
+      char: look.char ?? 6, hello: "Cine bate la ușă?", go: "Intră", blame: { 401: 1 },
+      fields: [
+        { id: "username", label: "Username", auto: "username", hint: "Username-ul, nu numele din joc.", empty: "Scrie username-ul." },
+        { id: "password", label: "Parola", secret: true, auto: "current-password", hint: "Nu mă uit.", empty: "Scrie și parola." },
+      ],
+      submit: ([username, password]) => api("POST", "/login", { username, password }),
+      cheer: () => welcome(ctx, "Salut!"),
+    });
+    ctx.$(".fields").after(html('<button class="guest" type="button" data-view="name">Joc fără cont</button>'));
+  },
+
+  signup(ctx) {
+    gate(ctx, {
+      title: "Cont nou", back: intent ? "name" : "home", side: '<button class="chip" data-view="login">Am cont</button>',
+      char: look.char ?? Math.floor(Math.random() * MAX_PLAYERS), pick: true, hello: "Alege-ți personajul.", go: "Creează contul", blame: { 409: 0 },
+      fields: [
+        { id: "username", label: "Username", auto: "username", hint: "Cu el intri în cont. Numele din joc îl schimbi oricând.", empty: "Alege un username.",
+          check: (v) => (USERNAME.test(v) ? "" : "3–20 de caractere: litere fără diacritice, cifre, punct, cratimă sau _.") },
+        { id: "password", label: "Parola", secret: true, auto: "new-password", hint: `Minim ${PASSWORD.min} caractere. Nu cerem email, deci ține-o minte.`, empty: "Alege o parolă.",
+          check: (v, [username]) => shortPassword(v) || (v.toLowerCase() === username.toLowerCase() ? "Parola nu poate fi la fel ca username-ul." : "") },
+      ],
+      submit: ([username, password], char) => api("POST", "/signup", { username, password, char, name: myName }),
+      cheer: () => welcome(ctx, "Bun venit!"),
+    });
+  },
+
+  password(ctx) {
+    gate(ctx, {
+      title: "Schimbă parola", back: "profile", char: user.char, hello: "Celelalte dispozitive vor ieși din cont.", go: "Schimbă parola", blame: { 403: 0, 400: 1 },
+      fields: [
+        { id: "current", label: "Parola actuală", secret: true, auto: "current-password", hint: "Cea cu care intri acum.", empty: "Scrie parola actuală." },
+        { id: "next", label: "Parola nouă", secret: true, auto: "new-password", hint: `Minim ${PASSWORD.min} caractere.`, empty: "Scrie parola nouă.", check: shortPassword },
+      ],
+      submit: ([current, next]) => api("POST", "/password", { current, next }),
+      cheer: () => { show("profile"); note("Parola e schimbată. Celelalte dispozitive au ieșit din cont."); },
+    });
+  },
+
+  profile(ctx) {
+    const { name, username, char, createdAt } = user, day = new Date(createdAt).toLocaleDateString("ro", { day: "numeric", month: "long", year: "numeric" });
+    const PREFS = { visible: "Profil vizibil pentru ceilalți", searchable: "Pot fi găsit după username" };
+    ctx.el.innerHTML = `${top("Profilul tău", 'data-view="home"', '<button class="chip out">Ieși</button>')}<div class="card" style="--t:${TINT[char]}"><h2>${esc(name)}</h2><button class="hero" type="button" aria-label="Salută personajul"></button><p><b>@${esc(username)}</b><span>din ${day}</span></p></div>
+      <div class="prefs"><small>Se vor aplica odată cu prietenii și căutarea</small>${Object.entries(PREFS).map(([k, text]) => `<button role="switch" data-k="${k}">${text}<i></i></button>`).join("")}<button data-view="password">Schimbă parola${ICON.next}</button></div><div class="bar"><button class="edit">Editează</button></div>`;
+    fitText(ctx.$("h2"), Math.round(clamp(ctx.el.clientWidth * 0.16, 40, 64)), 26, () => ctx.$("h2").clientWidth);
+    const hero = ctx.$(".hero");
+    swap(hero, char);
+    follow(ctx, hero);
+    ctx.on("click", ".hero", () => greet(ctx, hero, char, "happy"));
+    const paint = () => ctx.$$("[role=switch]").forEach((b) => b.setAttribute("aria-checked", Boolean(user?.privacy[b.dataset.k])));
+    paint();
+    ctx.on("click", "[role=switch]", async (b) => {
+      const on = !user.privacy[b.dataset.k];
+      b.setAttribute("aria-checked", on);
+      try { await api("PATCH", "", { privacy: { [b.dataset.k]: on } }); } catch (e) { note(e.message); }
+      paint();
+    });
+    ctx.on("click", ".edit", () => { intent = null; show("name"); });
+    ctx.on("click", ".out", () => ask("Ieși din cont?", "Ies", async () => {
+      try {
+        await api("POST", "/logout", {});
+        show("home");
+        note("Ai ieșit din cont. Poți juca și ca invitat.");
+      } catch (e) { note(e.message); }
+    }));
+  },
+
+  /** Numele și personajul: ale invitatului, înainte de cameră, sau ale contului. Din lobby, doar personajul, cu cele ocupate marcate. */
   name(ctx) {
-    const live = Boolean(state), next = live ? "Gata" : intent?.code ? `Intră în ${esc(intent.code)}` : intent?.create ? "Continuă" : "Salvează";
-    let char = live ? self().char : look.char ?? Math.floor(Math.random() * MAX_PLAYERS);
-    ctx.el.innerHTML = `${top(live ? "Personajul tău" : "Jucătorul tău", live ? 'class="done" type="button"' : 'data-view="home"')}<form>${live ? "" : `<label class="sr" for="name">Numele pe care îl văd ceilalți</label><input id="name" maxlength="${MAX_NAME}" value="${esc(myName)}" placeholder="Numele tău" autocomplete="nickname" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" />`}<button class="hero" type="button" aria-label="Salută personajul"></button><div class="cast" role="radiogroup" aria-label="Personajul tău">${TINT.map((tint, c) => `<button type="button" role="radio" data-c="${c}" style="--t:${tint}" aria-label="Personajul ${c + 1}">${guy(c, "happy")}<small>luat</small></button>`).join("")}</div><div class="bar"><button>${next}</button></div></form>`;
+    const live = Boolean(state), account = !live && user, next = live ? "Gata" : intent?.code ? `Intră în ${esc(intent.code)}` : intent?.create ? "Continuă" : "Salvează";
+    let char = live ? self().char : myself().char ?? Math.floor(Math.random() * MAX_PLAYERS);
+    ctx.el.innerHTML = `${top(live ? (user ? "În camera asta" : "Personajul tău") : account ? "Editează profilul" : "Jucătorul tău", live ? 'class="done" type="button"' : `data-view="${account ? "profile" : "home"}"`, live || account ? "" : '<button class="chip" data-view="login">Cont</button>')}<form>${live ? "" : `<label class="sr" for="name">Numele pe care îl văd ceilalți</label><input id="name" maxlength="${MAX_NAME}" value="${esc(myself().name)}" placeholder="Numele tău" autocomplete="nickname" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" />`}<button class="hero" type="button" aria-label="Salută personajul"></button><div class="cast" role="radiogroup" aria-label="Personajul tău">${TINT.map((tint, c) => `<button type="button" role="radio" data-c="${c}" style="--t:${tint}" aria-label="Personajul ${c + 1}">${guy(c, "happy")}<small>luat</small></button>`).join("")}</div><div class="bar"><button>${next}</button></div></form>`;
     const input = ctx.$("input"), button = ctx.$(".bar button"), hero = ctx.$(".hero"), cast = ctx.$$(".cast button");
     let drawn = -1;
     const check = () => { button.disabled = Boolean(input) && !input.value.trim(); };
@@ -358,38 +561,41 @@ const screens = {
         b.disabled = live && state.players.some((p) => p.id !== me && p.char === c);
       });
       if (drawn === char) return;
-      const from = Math.sign(char - drawn);
-      hero.innerHTML = guy(char, "happy");
-      hero.style.setProperty("--t", TINT[char]);
-      if (drawn >= 0 && !calm) hero.firstElementChild.animate([{ transform: `translateX(${from * 60}%) scale(.8)`, opacity: 0 }, { transform: "translateX(-4%) scale(1.04,.97)", opacity: 1, offset: 0.65 }, { transform: "none" }], { duration: 320, easing: "ease-out" });
+      swap(hero, char, drawn >= 0 && Math.sign(char - drawn));
       drawn = char;
     };
     ctx.on("click", ".hero", () => greet(ctx, hero, char, "happy"));
     ctx.on("click", ".cast button", (b) => {
       const c = Number(b.dataset.c);
       if (c === char) return greet(ctx, hero, char, "happy");
-      setLook({ char: c });
-      if (live) return send("look", { look });
+      // Cu cont, alegerea din cameră e temporară; personajul preferat se schimbă doar din profil.
+      if (!user) setLook({ char: c });
+      if (live) return send("look", { look: { char: c } });
       char = c;
       paint();
       mood($(".guy", hero), "win");
       ctx.after(700, () => mood($(".guy", hero), "happy"));
     });
-    // Personajul urmărește degetul și, cât scrii, se uită la nume.
-    ctx.el.addEventListener("pointermove", (e) => {
-      const a = hero.getBoundingClientRect();
-      glance(hero, clamp((e.clientX - a.left - a.width / 2) / a.width, -1, 1), clamp((e.clientY - a.top - a.height / 2) / a.height, -1, 1));
-    });
+    follow(ctx, hero); // și, cât scrii, se uită la nume
     const done = () => { choosing = false; route(); };
     ctx.on("click", ".done", done);
     ctx.on("input", "input", () => { check(); glance(hero, clamp(input.value.length / 8 - 1, -1, 1), -1); });
     check();
     paint();
-    ctx.on("submit", "form", (_, e) => {
+    ctx.on("submit", "form", async (_, e) => {
       e.preventDefault();
       if (live) return done();
-      const name = input.value.replace(/\s+/g, " ").trim();
-      if (!name) return;
+      const name = cleanName(input.value);
+      if (!name || button.disabled) return;
+      if (account) {
+        button.disabled = true;
+        try {
+          await api("PATCH", "", { name, char });
+          show("profile");
+          note("Profil salvat.");
+        } catch (e) { note(e.message); check(); }
+        return;
+      }
       myName = store("tomapan_name", name);
       setLook({ char });
       if (intent) begin(intent); else show("home");
@@ -458,6 +664,7 @@ const screens = {
     ctx.on("click", ".mate", (b) => {
       if (b.dataset.p !== me) return greet(ctx, b, b.char, "happy");
       choosing = true;
+      note("");
       route();
     });
     // Alege numărul de coloane care lasă personajele cât mai mari în spațiul rămas.
@@ -985,10 +1192,10 @@ async function invite() {
 const urlCode = (new URLSearchParams(location.search).get("room") || "").toUpperCase();
 if (/^[A-HJ-NP-Z2-9]{6}$/.test(urlCode)) {
   intent = { code: urlCode };
-  // După refresh revenim direct în camera în care eram; un link nou cere confirmarea numelui.
-  if (myName && urlCode === store("tomapan_room")) enter(urlCode);
-  else show("name");
+  // Cu cont sau după refresh intrăm direct în cameră; un invitat cu un link nou își confirmă numele.
+  loaded.then(() => (user || (myName && urlCode === store("tomapan_room")) ? enter(urlCode) : show("name")));
 } else {
   show("home");
+  loaded.then(() => { if (!net && view === "home") route(); });
   if (urlCode) note("Linkul nu are un cod de cameră valid.");
 }

@@ -27,6 +27,11 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 10;
 export const MAX_NAME = 24;
 export const MAX_ANSWER = 60;
+export const USERNAME = /^[a-z0-9][a-z0-9._-]{2,19}$/i;
+export const PASSWORD = { min: 8, max: 128 };
+
+export const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
+export const isChar = (c) => Number.isInteger(c) && c >= 0 && c < MAX_PLAYERS;
 
 /** Ritmul prezentării unei categorii (secunde): titlul, fiecare jucător, bonusul de 20 dacă există, apoi punctele proprii. */
 export const REVEAL = { intro: 1.4, single: 1.55, bonus: 1.1, finish: 0.44 };
