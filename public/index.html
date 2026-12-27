@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>TOMAPAN</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <p id="status" class="status" role="status"></p>
+
+      <section id="home" class="card" hidden>
+        <h1>TOMAPAN</h1>
+        <form id="homeForm">
+          <label>Numele tău <input id="nameInput" maxlength="24" autocomplete="nickname" required /></label>
+          <label id="codeField">Cod cameră
+            <input id="codeInput" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ex: A2B3C4" />
+          </label>
+          <button id="joinBtn" class="primary">Intră în cameră</button>
+          <button id="createBtn" type="button">Creează o cameră nouă</button>
+        </form>
+      </section>
+
+      <div id="room" hidden>
+        <header class="bar">
+          <span>Camera <strong id="roomCode"></strong></span>
+          <span id="roundLabel"></span>
+          <button id="leaveBtn" class="danger" type="button">Ieși</button>
+        </header>
+
+        <section id="lobby" class="card">
+          <h2>Invită prietenii</h2>
+          <img id="qr" class="qr" alt="Cod QR cu link-ul camerei" width="180" height="180" />
+          <input id="linkField" readonly aria-label="Link-ul camerei" />
+          <button id="shareBtn" type="button">Trimite link-ul</button>
+          <h2>Setări</h2>
+          <div id="settings" class="settings"></div>
+          <button id="startBtn" class="primary" type="button">Start</button>
+        </section>
+
+        <section id="starting" class="card center">
+          <p>Se alege litera…</p>
+          <div id="spinner" class="letter big" aria-hidden="true">A</div>
+        </section>
+
+        <section id="play">
+          <div class="playBar">
+            <div id="letter" class="letter" aria-label="Litera"></div>
+            <div id="timer" class="timer"></div>
+            <button id="stopBtn" class="primary" type="button">STOP</button>
+            <p id="stopInfo"></p>
+            <ul id="progress" class="progress" aria-label="Progresul jucătorilor"></ul>
+          </div>
+          <form id="answers" class="card" autocomplete="off"></form>
+        </section>
+
+        <section id="results" class="card">
+          <h2 id="resultsTitle"></h2>
+          <div id="resultActions"></div>
+          <ol id="standings" class="standings"></ol>
+          <h3 id="roundTitle"></h3>
+          <div id="cells"></div>
+        </section>
+
+        <section id="playersCard" class="card">
+          <h2>Jucători</h2>
+          <ul id="players" class="players"></ul>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

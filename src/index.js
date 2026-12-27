@@ -1,0 +1,169 @@
+import { DurableObject } from "cloudflare:workers";
+import { renderSVG } from "uqr";
+import { command, createRoom, isExpired, join, nextWake, publicState, setOffline, tick } from "./game.js";
+
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const MAX_SOCKETS = 30;
+const MAX_MESSAGE = 4096;
+const SWEEP_MS = 30_000;
+const STALE_MS = 45_000; // clientul trimite „ping” la 10 s
+
+// Coduri de închidere după care clientul nu mai încearcă reconectarea.
+const REFUSED = 4003;
+const GONE = 4004;
+const REPLACED = 4001;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/api/rooms" && request.method === "POST") {
+      for (let i = 0; i < 5; i++) {
+        const bytes = crypto.getRandomValues(new Uint8Array(6));
+        const code = [...bytes].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
+        if (await env.ROOMS.getByName(code).create(code)) return Response.json({ code });
+      }
+      return new Response("Încearcă din nou.", { status: 503 });
+    }
+    const [, code, action] = url.pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\/(ws|qr\.svg)$/) || [];
+    if (action === "ws") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response(null, { status: 426 });
+      return env.ROOMS.getByName(code).fetch(request);
+    }
+    if (action === "qr.svg") {
+      return new Response(renderSVG(`${url.origin}/?room=${code}`), {
+        headers: { "Content-Type": "image/svg+xml", "Cache-Control": "max-age=3600" },
+      });
+    }
+    return new Response("Pagina nu există.", { status: 404 });
+  },
+};
+
+/** O cameră = un Durable Object. Aici sunt doar conexiunile, salvarea și alarma; regulile sunt în game.js. */
+export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    ctx.blockConcurrencyWhile(async () => {
+      this.room = (await ctx.storage.get("room")) ?? null;
+      this.alarmAt = await ctx.storage.getAlarm();
+      if (this.room && this.syncPresence()) this.commit();
+    });
+  }
+
+  create(code) {
+    if (this.room) return false;
+    this.room = createRoom(code, Date.now());
+    this.commit();
+    return true;
+  }
+
+  fetch() {
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ at: Date.now() });
+    if (!this.room) server.close(GONE, "Camera nu există sau a expirat.");
+    else if (this.ctx.getWebSockets().length > MAX_SOCKETS) server.close(REFUSED, "Prea multe conexiuni.");
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(ws, data) {
+    if (!this.room) return ws.close(GONE, "Camera a expirat.");
+    let msg;
+    try {
+      if (typeof data !== "string" || data.length > MAX_MESSAGE) throw 0;
+      msg = JSON.parse(data);
+      if (!msg || typeof msg !== "object") throw 0;
+    } catch {
+      return ws.close(REFUSED, "Mesaj invalid.");
+    }
+    const now = Date.now();
+    const { id } = ws.deserializeAttachment();
+
+    if (msg.t === "join") {
+      if (id) return;
+      const res = join(this.room, msg.token, msg.name, now);
+      if (res.error) return ws.close(REFUSED, res.error);
+      for (const other of this.ctx.getWebSockets()) {
+        if (other.deserializeAttachment().id !== res.id) continue;
+        other.serializeAttachment({ at: now });
+        other.close(REPLACED, "Jocul a fost deschis în altă filă.");
+      }
+      ws.serializeAttachment({ id: res.id, at: now });
+      this.send(ws, { t: "welcome", id: res.id, seq: this.room.seq, answers: this.room.answers[res.id] || {} });
+      return this.commit();
+    }
+
+    if (!id) return;
+    const res = command(this.room, id, msg, now);
+    if (msg.t === "leave") {
+      ws.serializeAttachment({ at: now });
+      ws.close(1000);
+    }
+    if (res?.error) this.send(ws, { t: "error", message: res.error });
+    this.commit(!res?.quiet);
+  }
+
+  webSocketClose(ws) {
+    try { ws.close(); } catch { /* deja închis */ }
+    if (this.room && this.syncPresence(ws)) this.commit();
+  }
+
+  webSocketError(ws) {
+    this.webSocketClose(ws);
+  }
+
+  alarm() {
+    this.alarmAt = null;
+    if (!this.room) return;
+    const now = Date.now();
+    for (const ws of this.ctx.getWebSockets()) {
+      const seen = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+      if (now - Math.max(seen, ws.deserializeAttachment().at) > STALE_MS) ws.close(1001);
+    }
+    const presence = this.syncPresence();
+    if (isExpired(this.room, now)) return this.destroy();
+    if (tick(this.room, now) || presence) this.commit();
+    else this.schedule();
+  }
+
+  /** Marchează ca deconectați jucătorii fără nicio conexiune deschisă. */
+  syncPresence(closing) {
+    const open = this.ctx.getWebSockets().filter((ws) => ws !== closing && ws.readyState === WebSocket.OPEN);
+    const ids = new Set(open.map((ws) => ws.deserializeAttachment().id));
+    let changed = false;
+    for (const p of this.room.players) {
+      if (!ids.has(p.id)) changed = setOffline(this.room, p.id, Date.now()) || changed;
+    }
+    return changed;
+  }
+
+  commit(broadcast = true) {
+    this.ctx.storage.put("room", this.room);
+    this.schedule();
+    if (!broadcast) return;
+    const state = publicState(this.room, Date.now());
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.deserializeAttachment().id) this.send(ws, state);
+    }
+  }
+
+  /** O singură alarmă; una mai devreme decât e nevoie rămâne, ca să nu scriem la fiecare mesaj. */
+  schedule() {
+    let at = nextWake(this.room);
+    if (this.room.emptySince == null) at = Math.min(at, Date.now() + SWEEP_MS);
+    if (this.alarmAt != null && this.alarmAt <= at) return;
+    this.alarmAt = at;
+    this.ctx.storage.setAlarm(at);
+  }
+
+  send(ws, msg) {
+    try { ws.send(JSON.stringify(msg)); } catch { /* se închide; webSocketClose se ocupă */ }
+  }
+
+  async destroy() {
+    this.room = null;
+    for (const ws of this.ctx.getWebSockets()) ws.close(GONE, "Camera a expirat.");
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+}

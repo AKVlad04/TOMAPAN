@@ -1,4 +1,7 @@
 .DS_Store
+node_modules/
+.wrangler/
+.dev.vars
 
 # Optional local notes
 *.local

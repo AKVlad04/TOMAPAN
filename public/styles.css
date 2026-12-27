@@ -1,0 +1,55 @@
+/* Interfață provizorie; redesignul vine separat. */
+:root{
+  color-scheme: dark;
+  --bg:#0b0d12; --panel:#121622; --text:#eef2ff; --muted:rgba(238,242,255,.72);
+  --border:rgba(238,242,255,.22); --primary:#7dd3fc; --danger:#fb7185;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+body{margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.app{max-width:640px; margin:0 auto; padding:12px; display:grid; gap:12px}
+#room{display:grid; gap:12px}
+h1,h2,h3,h4,p{margin:0}
+h1{font-size:30px; letter-spacing:2px; color:var(--primary)}
+h2,h3{font-size:18px}
+h4{font-size:14px; color:var(--muted)}
+.card{background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:14px; display:grid; gap:12px}
+form{display:grid; gap:12px}
+label{display:grid; gap:4px; font-size:14px; color:var(--muted)}
+input,select,button{
+  font:inherit; color:var(--text); min-height:46px; padding:8px 12px; width:100%;
+  border:1px solid var(--border); border-radius:10px; background:#0d111b;
+}
+button{font-weight:700; cursor:pointer}
+button.primary{background:var(--primary); border-color:var(--primary); color:#06101a}
+button.danger{border-color:var(--danger)}
+button:disabled,select:disabled,input:disabled{opacity:.55; cursor:default}
+:focus-visible{outline:2px solid var(--primary); outline-offset:2px}
+.status{color:var(--primary); min-height:22px; font-size:14px}
+.bar{display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:14px}
+.bar button{width:auto}
+.center{justify-items:center}
+.qr{background:#fff; border-radius:10px; padding:6px; justify-self:center}
+.settings{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.letter{font-size:44px; line-height:1; font-weight:900; color:var(--primary)}
+.letter.big{font-size:96px}
+#play{display:grid; gap:12px}
+.playBar{
+  position:sticky; top:0; z-index:1; display:grid; grid-template-columns:auto 1fr 40%; align-items:center; gap:6px 14px;
+  background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:10px 14px;
+}
+.playBar p,.progress{grid-column:1/-1}
+.playBar p{ font-size:14px; color:var(--muted)}
+.timer{font-size:28px; font-weight:800; font-variant-numeric:tabular-nums}
+.timer.urgent{color:var(--danger)}
+.players,.standings{list-style:none; margin:0; padding:0; display:grid; gap:6px}
+.players li,.standings li{display:flex; justify-content:space-between; gap:10px; overflow-wrap:anywhere}
+.players strong,.standings strong{white-space:nowrap}
+.progress{list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px}
+.progress li{display:flex; gap:6px}
+.off{opacity:.55}
+#resultActions,#cells{display:grid; gap:10px}
+.cell{border-top:1px solid var(--border); padding-top:8px; display:grid; gap:4px}
+.answer{display:grid; grid-template-columns:30% 1fr auto; gap:10px; overflow-wrap:anywhere}
+.who{color:var(--muted)}
+.wrong{text-decoration:line-through; color:var(--danger)}
