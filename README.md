@@ -20,8 +20,8 @@ Pe calculator: `http://localhost:8787`. Pentru telefoane din aceeași rețea Wi-
 - `public/shared/rules.js` – categorii, litere, setări și pragurile STOP (configurarea jocului)
 - `src/validation.js` – validarea răspunsurilor (aliasuri, prefixe geografice, greșeli de tastare); `src/text.js` – normalizarea
 - `src/scoring.js` – punctaj și alegerea literei
-- `src/game.js` – starea camerei, rundele, gazda
-- `src/index.js` – Worker și Durable Object: conexiuni, salvare, alarmă
+- `src/game.js` – starea camerei, rundele, contestațiile și votul, gazda
+- `src/index.js` – Worker și Durable Objects: `Room` (conexiuni, salvare, alarmă) și `Proposals` (răspunsurile acceptate prin vot, separat de camere; dicționarul nu se modifică singur)
 - `public/` – interfața
 - `data/dictionary.json` – dicționarul, folosit doar pe server (generat, nu se editează)
 - `data/dictionary.tsv` – același dicționar, cu sursa fiecărei entități; licențele sunt în `data/SOURCES.md`

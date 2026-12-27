@@ -56,12 +56,45 @@
           <form id="answers" class="card" autocomplete="off"></form>
         </section>
 
+        <section id="votePanel" class="card vote" aria-label="Vot">
+          <div class="voteHead">
+            <span id="voteTitle"></span>
+            <strong id="voteTimer" class="timer"></strong>
+          </div>
+          <p id="voteAnswer" class="voteAnswer"></p>
+          <p id="voteInfo" class="muted"></p>
+          <div id="voteButtons" class="pair">
+            <button id="voteYes" class="yes" type="button">Acceptă</button>
+            <button id="voteNo" class="no" type="button">Respinge</button>
+          </div>
+          <p id="voteState" class="muted" role="status"></p>
+          <a id="voteSearch" class="button" target="_blank" rel="noopener noreferrer">Caută pe Google</a>
+        </section>
+
         <section id="results" class="card">
           <h2 id="resultsTitle"></h2>
-          <div id="resultActions"></div>
           <ol id="standings" class="standings"></ol>
-          <h3 id="roundTitle"></h3>
+          <div id="next" class="next">
+            <p id="readyInfo" class="muted" role="status"></p>
+            <button id="readyBtn" class="primary" type="button">Gata</button>
+            <div id="hostButtons" class="pair">
+              <button id="nextBtn" type="button"></button>
+              <button id="endBtn" type="button">Încheie partida</button>
+            </div>
+          </div>
+          <button id="rematchBtn" class="primary" type="button">Revanșă</button>
+        </section>
+
+        <section id="roundCard" class="card">
+          <h2 id="roundTitle"></h2>
+          <p id="roundHint" class="muted"></p>
           <div id="cells"></div>
+          <ul class="legend" aria-label="Cum se dau punctele">
+            <li><b class="pts p20">20</b> singurul corect</li>
+            <li><b class="pts p10">10</b> corect și diferit</li>
+            <li><b class="pts p5">5</b> la fel cu altcineva</li>
+            <li><b class="pts p0">0</b> gol sau neacceptat</li>
+          </ul>
         </section>
 
         <section id="playersCard" class="card">
@@ -70,6 +103,11 @@
         </section>
       </div>
     </main>
+    <footer class="credits">
+      Dicționar adaptat din <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a> (CC0),
+      <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) și
+      <a href="https://en.wiktionary.org" target="_blank" rel="noopener">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>).
+    </footer>
     <script type="module" src="app.js"></script>
   </body>
 </html>

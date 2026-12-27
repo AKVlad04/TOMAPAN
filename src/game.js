@@ -3,11 +3,12 @@
 import {
   CATEGORIES, LETTERS, SETTINGS, MIN_PLAYERS, MAX_PLAYERS, MAX_NAME, MAX_ANSWER, countFilled, stopRule,
 } from "../public/shared/rules.js";
-import { pickLetter, scoreRound } from "./scoring.js";
+import { pickLetter, scoreCells, scoreRound } from "./scoring.js";
 
 const STARTING_MS = 2500;
 const COLLECT_MS = 2000; // cât așteptăm răspunsurile finale de la telefoane
-const HOST_OFFLINE_MS = 30_000;
+const VOTE_MS = 15_000;
+const HOST_OFFLINE_MS = 30_000; // tot atât așteptăm un deconectat la „Gata”
 const SEAT_OFFLINE_MS = 120_000;
 const EMPTY_MS = 30 * 60_000;
 const IDLE_MS = 2 * 3600_000;
@@ -30,7 +31,11 @@ export function createRoom(code, now) {
     host: null,
     nextId: 1,
     players: [],
-    accepted: {}, // categorie → id-uri necunoscute dicționarului, valabile până la finalul partidei (completat de vot, M3)
+    accepted: {}, // categorie → id-uri necunoscute dicționarului, acceptate prin vot până la finalul partidei
+    proposals: [], // acceptate prin vot, încă netrimise în stocarea permanentă
+    contests: [], // contestațiile rundei, în ordine: { cat, id, result }; prima fără result se votează acum
+    ballots: {}, // jucător → vot, doar pentru contestația curentă; nu se publică
+    ready: [],
     answers: {}, // participanții rundei curente → răspunsuri; privat până la results
     locked: [],
     final: [],
@@ -84,12 +89,17 @@ export function leave(room, id, now) {
   const p = byId(room, id);
   if (!p) return;
   p.left = true; // punctajul rămâne, dacă revine în aceeași partidă
-  if (!p.score) room.players = room.players.filter((x) => x !== p);
+  if (!p.score && !inResults(room, id)) room.players = room.players.filter((x) => x !== p);
   delete room.answers[id];
+  room.ready = room.ready.filter((x) => x !== id);
   if (room.host === id) room.host = (online(room)[0] || active(room)[0])?.id ?? null;
   if (!online(room).length) room.emptySince ??= now;
   if (!active(room).length) toLobby(room);
-  else scoreIfComplete(room);
+  else {
+    scoreIfComplete(room);
+    runVotes(room, now);
+    advanceIfReady(room, now);
+  }
 }
 
 function toLobby(room) {
@@ -97,7 +107,7 @@ function toLobby(room) {
   for (const p of room.players) p.score = 0;
   Object.assign(room, {
     phase: "lobby", round: 0, letter: null, startedAt: null, deadline: null, stoppedBy: null,
-    accepted: {}, answers: {}, locked: [], final: [], results: null, standings: null,
+    accepted: {}, contests: [], ballots: {}, ready: [], answers: {}, locked: [], final: [], results: null, standings: null,
   });
 }
 
@@ -112,7 +122,7 @@ function startRound(room, now) {
     deadline: now + STARTING_MS,
     stoppedBy: null,
     answers: Object.fromEntries(active(room).map((p) => [p.id, {}])),
-    locked: [], final: [], results: null, standings: null,
+    contests: [], ballots: {}, ready: [], locked: [], final: [], results: null, standings: null,
   });
 }
 
@@ -139,21 +149,83 @@ function scoreIfComplete(room) {
 
 function finishRound(room) {
   const { cells, totals } = scoreRound(room);
-  const inRound = active(room).filter((p) => p.id in totals);
-  for (const p of inRound) p.score += totals[p.id];
   room.results = {
     letter: room.letter,
     stoppedBy: byId(room, room.stoppedBy)?.name ?? null,
-    players: inRound.map(({ id, name }) => ({ id, name, total: totals[id] })),
+    players: active(room).filter((p) => p.id in totals).map(({ id, name }) => ({ id, name, total: 0 })),
     cells,
   };
-  const sorted = active(room).sort((a, b) => b.score - a.score);
+  settle(room);
+  room.phase = "results"; // și după ultima rundă: podiumul vine după contestații
+  room.deadline = null;
+  room.answers = {};
+}
+
+const inResults = (room, id) => Boolean(room.results?.players.some((p) => p.id === id));
+
+/** Recalculează runda și clasamentul. La scor se adaugă doar diferența, deci se poate apela oricând. */
+function settle(room) {
+  const totals = scoreCells(room.results.cells);
+  for (const p of room.results.players) {
+    const player = room.players.find((x) => x.id === p.id);
+    if (player) player.score += totals[p.id] - p.total;
+    p.total = totals[p.id];
+  }
+  const sorted = room.players.filter((p) => !p.left || inResults(room, p.id)).sort((a, b) => b.score - a.score);
   room.standings = sorted.map(({ id, name, score }) => ({
     id, name, score, rank: 1 + sorted.filter((x) => x.score > score).length,
   }));
-  room.phase = room.settings.rounds && room.round >= room.settings.rounds ? "finished" : "results";
+}
+
+const currentContest = (room) => room.contests.find((c) => !c.result);
+
+/** Participanții rundei care nu au dat răspunsul contestat. */
+const voters = (room, { cat, id }) => room.results.players
+  .filter((p) => byId(room, p.id) && room.results.cells[cat][p.id].id !== id).map((p) => p.id);
+
+/** Închide votul curent dacă a expirat sau au votat toți, apoi trece la următorul din coadă. */
+function runVotes(room, now) {
+  for (let c; (c = currentContest(room)); ) {
+    room.deadline ??= now + VOTE_MS;
+    if (now < room.deadline && voters(room, c).some((id) => !(id in room.ballots))) return;
+    closeVote(room, c);
+  }
+}
+
+function closeVote(room, contest) {
+  const votes = Object.values(room.ballots);
+  const yes = votes.filter(Boolean).length;
+  const no = votes.length - yes;
+  contest.result = { yes, no };
+  room.ballots = {};
   room.deadline = null;
-  room.answers = {};
+  if (yes === no) return; // egalitate sau niciun vot: rămâne verdictul anterior
+
+  const { cat, id } = contest;
+  const same = Object.values(room.results.cells[cat]).filter((c) => c.id === id);
+  for (const c of same) c.voted = yes > no;
+  const others = (room.accepted[cat] ?? []).filter((x) => x !== id);
+  if (yes < no) room.accepted[cat] = others;
+  else if (same[0].status === "unknown") {
+    room.accepted[cat] = [...others, id];
+    room.proposals.push({ category: cat, id, name: same[0].value.trim() });
+  }
+  settle(room);
+}
+
+/** Runda următoare sau, după ultima, podiumul. */
+function advance(room, now) {
+  if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };
+  if (!room.settings.rounds || room.round < room.settings.rounds) return startRound(room, now);
+  room.phase = "finished";
+}
+
+/** Întoarce true dacă au fost toți gata și jocul a mers mai departe. */
+function advanceIfReady(room, now) {
+  if (room.phase !== "results" || !room.ready.length) return false;
+  const waiting = active(room).some((p) =>
+    !room.ready.includes(p.id) && (p.offlineSince == null || now - p.offlineSince < HOST_OFFLINE_MS));
+  return !waiting && !advance(room, now)?.error;
 }
 
 /** Aplică tot ce a expirat până la `now`. Întoarce true dacă s-a schimbat ceva. */
@@ -166,6 +238,7 @@ export function tick(room, now) {
       room.startedAt = now;
       room.deadline = room.settings.seconds ? now + room.settings.seconds * 1000 : null;
     } else if (room.phase === "collecting") finishRound(room);
+    else if (room.phase === "results") runVotes(room, now);
     else collect(room, now);
   }
   if (online(room).length) {
@@ -178,6 +251,7 @@ export function tick(room, now) {
       leave(room, p.id, now);
       changed = true;
     }
+    changed = advanceIfReady(room, now) || changed;
   }
   return changed;
 }
@@ -235,22 +309,50 @@ export function command(room, id, msg, now) {
     return;
   }
 
+  if (["ready", "contest", "vote"].includes(msg.t)) {
+    if (room.phase !== "results") return;
+    const current = currentContest(room);
+    if (msg.t === "ready") {
+      if (current) return { error: "Se așteaptă încheierea contestațiilor." };
+      if (!room.ready.includes(id)) room.ready.push(id);
+      advanceIfReady(room, now);
+    } else if (msg.t === "contest") {
+      const { cat, id: answer } = msg;
+      if (!inResults(room, id)) return { error: "Doar participanții rundei pot contesta." };
+      if (!room.categories.includes(cat) || typeof answer !== "string") return;
+      if (!Object.values(room.results.cells[cat]).some((c) => c.id === answer)) return;
+      if (room.contests.some((c) => c.cat === cat && c.id === answer)) return; // deja contestat în această rundă
+      room.contests.push({ cat, id: answer, result: null });
+      room.ready = []; // punctajul se poate schimba: fiecare confirmă din nou după vot
+      runVotes(room, now);
+    } else if (current && room.contests[msg.n] === current && typeof msg.accept === "boolean"
+      && !(id in room.ballots) && voters(room, current).includes(id)) {
+      room.ballots[id] = msg.accept;
+      runVotes(room, now);
+    }
+    return;
+  }
+
   if (room.host !== id) return { error: "Doar gazda poate face asta." };
   if (msg.t === "settings" && room.phase === "lobby") {
     for (const [key, { options }] of Object.entries(SETTINGS)) {
       if (options.includes(msg.settings?.[key])) room.settings[key] = msg.settings[key];
     }
-  } else if (msg.t === "start" && (room.phase === "lobby" || room.phase === "results")) {
+  } else if (msg.t === "start" && room.phase === "lobby") {
     return startRound(room, now);
+  } else if (msg.t === "start" && room.phase === "results") {
+    return advance(room, now);
   } else if (msg.t === "end" && room.phase === "results") {
+    if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };
     room.phase = "finished";
   } else if (msg.t === "rematch" && room.phase === "finished") {
     toLobby(room);
   }
 }
 
-/** Ce văd toți jucătorii. Nu conține răspunsuri, tokenuri sau litera înainte de start. */
+/** Ce văd toți jucătorii. Nu conține răspunsuri, voturi, tokenuri sau litera înainte de start. */
 export function publicState(room, now) {
+  const contest = currentContest(room);
   return {
     t: "state",
     now,
@@ -273,7 +375,10 @@ export function publicState(room, now) {
       inRound: p.id in room.answers,
       filled: countFilled(room.answers[p.id]),
       locked: room.locked.includes(p.id),
+      ready: room.ready.includes(p.id),
     })),
+    contests: room.contests,
+    vote: contest ? { n: room.contests.indexOf(contest), voters: voters(room, contest), cast: Object.keys(room.ballots).length } : null,
     results: room.results,
     standings: room.standings,
   };

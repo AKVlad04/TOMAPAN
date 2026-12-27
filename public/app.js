@@ -149,7 +149,8 @@ function render() {
   $("lobby").hidden = phase !== "lobby";
   $("starting").hidden = phase !== "starting";
   $("play").hidden = !(isPlaying() || phase === "collecting");
-  $("results").hidden = !(phase === "results" || phase === "finished");
+  $("results").hidden = $("roundCard").hidden = !(phase === "results" || phase === "finished");
+  if (phase !== "results") $("votePanel").hidden = true;
 
   if (phase === "lobby") renderLobby();
   if (!$("play").hidden) renderPlay();
@@ -234,7 +235,7 @@ function renderPlayers() {
   $("playersCard").hidden = inPlay;
   $(inPlay ? "progress" : "players").replaceChildren(...state.players.map((p) => {
     const info = !p.online ? "deconectat"
-      : !inPlay ? `${p.score} p`
+      : !inPlay ? (state.phase === "results" ? (p.ready ? "gata ✓" : "verifică…") : `${p.score} p`)
       : !p.inRound ? "așteaptă"
       : p.locked ? "STOP ✓" : `${p.filled}/${state.categories.length}`;
     return el("li", { className: p.online ? "" : "off" },
@@ -243,35 +244,133 @@ function renderPlayers() {
   }));
 }
 
+const participates = () => state.results.players.some((p) => p.id === me);
+const isLastRound = () => state.settings.rounds > 0 && state.round >= state.settings.rounds;
+const sameAs = ({ cat, id }) => Object.entries(state.results.cells[cat]).filter(([, c]) => c.id === id);
+const nameOf = (id) => state.results.players.find((p) => p.id === id)?.name ?? "—";
+
 function renderResults() {
-  const { results, standings } = state;
+  const { results, standings, vote } = state;
   const finished = state.phase === "finished";
   const winners = standings.filter((s) => s.rank === 1).map((s) => s.name);
-  $("resultsTitle").textContent = !finished ? "Clasament"
+  $("resultsTitle").textContent = !finished ? "Clasament provizoriu"
     : winners.length > 1 ? `Egalitate: ${winners.join(", ")}` : `Câștigător: ${winners[0] ?? "—"}`;
+  $("standings").replaceChildren(...standings.map((s) => {
+    const round = results.players.find((p) => p.id === s.id)?.total;
+    const medal = finished ? ["🥇 ", "🥈 ", "🥉 "][s.rank - 1] ?? "" : "";
+    return el("li", {},
+      el("span", { textContent: `${medal}${s.rank}. ${s.name}${s.id === me ? " (tu)" : ""}` }),
+      el("strong", { textContent: `${finished || round == null ? "" : `+${round} · `}${s.score} p` }));
+  }));
 
-  const button = (text, t, className = "") => el("button", { type: "button", textContent: text, className, onclick: () => send(t) });
-  $("resultActions").replaceChildren(...(!isHost()
-    ? [el("p", { textContent: `Așteaptă ca ${hostName()} să continue.` })]
-    : finished ? [button("Revanșă", "rematch", "primary")]
-    : [button("Runda următoare", "start", "primary"), button("Încheie partida", "end")]));
+  renderNext(finished);
+  renderVote(vote);
+  renderCells();
+}
 
-  $("standings").replaceChildren(...standings.map((s) => el("li", {},
-    el("span", { textContent: `${s.rank}. ${s.name}` }), el("strong", { textContent: `${s.score} p` }))));
+function renderNext(finished) {
+  $("next").hidden = finished;
+  $("rematchBtn").hidden = !finished || !isHost();
+  if (finished) return;
+  const pending = Boolean(state.vote);
+  const enough = isLastRound() || state.players.filter((p) => p.online).length >= MIN_PLAYERS;
+  const ready = state.players.filter((p) => p.ready).length;
+  $("readyInfo").textContent = pending ? "Se continuă după încheierea contestațiilor."
+    : !enough ? "Aștept cel puțin 2 jucători conectați."
+    : `Pregătiți: ${ready} din ${state.players.length}`;
+  $("readyBtn").disabled = pending || self()?.ready;
+  $("readyBtn").textContent = self()?.ready ? "Gata ✓" : "Gata";
+  $("hostButtons").hidden = !isHost();
+  $("nextBtn").textContent = isLastRound() ? "Arată podiumul" : "Pornește acum";
+  $("nextBtn").disabled = pending || !enough;
+  $("endBtn").hidden = isLastRound();
+  $("endBtn").disabled = pending;
+}
 
+function renderVote(vote) {
+  $("votePanel").hidden = !vote;
+  if (!vote) return;
+  const contest = state.contests[vote.n];
+  const same = sameAs(contest);
+  const [, first] = same[0];
+  const fixed = first.status === "corrected";
+  const waiting = state.contests.length - vote.n - 1;
+  $("voteTitle").textContent = `Vot · ${label[contest.cat]} · litera ${state.results.letter}${waiting ? ` · încă ${waiting} în așteptare` : ""}`;
+  $("voteAnswer").textContent = fixed ? `${first.value.trim()} → ${first.name}` : first.value.trim();
+  $("voteInfo").textContent = `Răspuns dat de ${same.map(([id]) => nameOf(id)).join(", ")}. Acum: ${first.points ? "acceptat" : "neacceptat"}.`;
+  $("voteSearch").href = `https://www.google.com/search?q=${encodeURIComponent(`${fixed ? first.name : first.value.trim()} ${label[contest.cat]}`)}`;
+
+  const eligible = vote.voters.includes(me);
+  $("voteButtons").hidden = !eligible || state.voted;
+  $("voteState").textContent = `${state.voted ? "Ai votat. " : eligible ? ""
+    : participates() ? "E răspunsul tău, deci votează ceilalți. " : "Votează doar participanții rundei. "}Voturi: ${vote.cast} din ${vote.voters.length}`;
+}
+
+function verdictOf(cell) {
+  if (cell.voted != null) return cell.voted ? ["ok", "Acceptat prin vot"] : ["bad", "Respins prin vot"];
+  const alias = cell.name && cell.name.toLowerCase() !== cell.value.trim().toLowerCase();
+  return {
+    valid: ["ok", alias ? `Corect: ${cell.name}` : "Corect"],
+    corrected: ["fixed", `Corectat automat: ${cell.name}`],
+    unknown: ["unknown", "Necunoscut în dicționar"],
+    invalid: ["bad", `Invalid pentru litera ${state.results.letter}`],
+    empty: ["", "Fără răspuns"],
+  }[cell.status];
+}
+
+const reason = { 20: "singurul corect", 10: "diferit de ceilalți", 5: "la fel cu altcineva" };
+const badge = (points) => el("b", { className: `pts p${points}`, textContent: points });
+
+function answerText(cell, who = "") {
+  const [kind, text] = verdictOf(cell);
+  return el("span", {}, who, cell.value.trim() || "—",
+    el("span", { className: `verdict ${kind}`, textContent: text + (cell.points ? ` · ${reason[cell.points]}` : "") }));
+}
+
+function contestInfo(cat, cell) {
+  if (cell.status === "empty") return [];
+  const n = state.contests.findIndex((c) => c.cat === cat && c.id === cell.id);
+  if (n < 0) {
+    if (state.phase !== "results" || !participates()) return [];
+    return [el("button", { type: "button", textContent: "Contestă", onclick: () => send("contest", { cat, id: cell.id }) })];
+  }
+  const { result } = state.contests[n];
+  const text = !result ? (state.vote?.n === n ? "Se votează acum" : "Așteaptă la rând pentru vot")
+    : `Vot: ${result.yes} acceptă · ${result.no} respinge${result.yes === result.no ? " · verdictul a rămas" : ""}`;
+  return [el("span", { className: "verdict", textContent: text })];
+}
+
+const openCats = new Set();
+let cellsKey = "";
+
+/** Se reface doar când s-a schimbat ceva: altfel un mesaj sosit în timpul atingerii ar înghiți apăsarea. */
+function renderCells() {
+  const { results, contests, vote } = state;
+  const key = JSON.stringify([state.seq, state.phase, me, results, contests, vote?.n]);
+  if (key === cellsKey) return;
+  if (JSON.parse(cellsKey || "[]")[0] !== state.seq) openCats.clear();
+  cellsKey = key;
+
+  const own = results.players.find((p) => p.id === me);
   $("roundTitle").textContent = `Litera ${results.letter}${results.stoppedBy ? ` · STOP: ${results.stoppedBy}` : ""}`;
-  $("cells").replaceChildren(...state.categories.map((cat) => el("section", { className: "cell" },
-    el("h4", { textContent: label[cat] ?? cat }),
-    ...results.players.map((p) => {
-      const { value, points } = results.cells[cat][p.id];
-      return el("div", { className: "answer" },
-        el("span", { className: "who", textContent: p.name }),
-        el("span", { className: value && !points ? "wrong" : "", textContent: value || "—" }),
-        el("strong", { textContent: points }));
-    }))),
-  el("section", { className: "cell" }, el("h4", { textContent: "Total rundă" }),
-    ...results.players.map((p) => el("div", { className: "answer" },
-      el("span", { className: "who", textContent: p.name }), el("span"), el("strong", { textContent: p.total })))));
+  $("roundHint").textContent = `${own ? "Răspunsurile tale." : "Nu ai jucat runda aceasta."} Apasă o categorie ca să vezi ce au scris toți.`;
+  const focused = document.activeElement?.closest?.(".cat")?.dataset.cat;
+
+  $("cells").replaceChildren(...state.categories.map((cat) => {
+    const row = results.cells[cat];
+    const flagged = contests.some((c) => c.cat === cat && !c.result);
+    const title = el("span", { className: "catName" }, label[cat], ...(flagged ? [el("span", { className: "flag", textContent: " · la vot" })] : []));
+    const summary = el("summary", {}, title, own ? badge(row[me].points) : "", ...(own ? [answerText(row[me])] : []));
+    const details = el("details", { className: "cat", open: openCats.has(cat) }, summary,
+      ...results.players.map((p) => el("div", { className: `answer${p.id === me ? " me" : ""}` },
+        answerText(row[p.id], el("span", { className: "muted", textContent: `${p.name}: ` })),
+        badge(row[p.id].points),
+        ...contestInfo(cat, row[p.id]))));
+    details.dataset.cat = cat;
+    details.addEventListener("toggle", () => openCats[details.open ? "add" : "delete"](cat));
+    return details;
+  }), ...(own ? [el("p", { className: "total" }, "Total rundă", el("span", { textContent: `${own.total} p` }))] : []));
+  if (focused) $("cells").querySelector(`[data-cat="${focused}"] summary`)?.focus({ preventScroll: true });
 }
 
 // ---------- ceas și STOP ----------
@@ -286,9 +385,13 @@ function tickClock() {
     const letters = LETTERS[state.settings.difficulty];
     $("spinner").textContent = letters[Math.floor(Math.random() * letters.length)];
   }
+  const left = state.deadline ? Math.max(0, Math.ceil((state.deadline - serverNow()) / 1000)) : null;
+  if (state.vote) {
+    $("voteTimer").textContent = left;
+    $("voteTimer").classList.toggle("urgent", left <= 5);
+  }
   if ($("play").hidden) return;
 
-  const left = state.deadline ? Math.max(0, Math.ceil((state.deadline - serverNow()) / 1000)) : null;
   $("timer").textContent = state.phase === "collecting" ? "…" : left ?? "∞";
   $("timer").classList.toggle("urgent", left != null && left <= 10);
 
@@ -320,6 +423,12 @@ $("stopBtn").addEventListener("click", () => {
 });
 
 $("startBtn").addEventListener("click", () => send("start"));
+$("nextBtn").addEventListener("click", () => send("start"));
+$("endBtn").addEventListener("click", () => send("end"));
+$("rematchBtn").addEventListener("click", () => send("rematch"));
+$("readyBtn").addEventListener("click", () => send("ready"));
+$("voteYes").addEventListener("click", () => send("vote", { n: state.vote?.n, accept: true }));
+$("voteNo").addEventListener("click", () => send("vote", { n: state.vote?.n, accept: false }));
 
 $("shareBtn").addEventListener("click", async () => {
   const url = $("linkField").value;

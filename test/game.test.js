@@ -155,6 +155,114 @@ test("gazda se transferă la plecare și la deconectare; locul se eliberează", 
   assert.deepEqual(publicState(room, 0).players.map((p) => p.id), ["p3"]);
 });
 
+/** Rundă terminată la litera Z, cu răspunsurile date doar la animale. */
+function scored(answers, settings = {}) {
+  const room = playing(answers.length, { grace: 0, ...settings });
+  room.letter = "Z";
+  answers.forEach((animale, i) => command(room, `p${i + 1}`, { t: "answers", seq: 1, answers: { animale } }, 11_000));
+  tick(room, 80_000);
+  tick(room, 90_000);
+  assert.equal(room.phase, "results");
+  return room;
+}
+const scores = (room) => room.players.map((p) => p.score);
+const contest = (room, by, answerOf, now = 100_000) =>
+  command(room, by, { t: "contest", seq: 1, cat: "animale", id: room.results.cells.animale[answerOf].id }, now);
+const vote = (room, by, accept, now = 101_000) =>
+  command(room, by, { t: "vote", seq: 1, n: publicState(room, now).vote?.n, accept }, now);
+
+test("contestație acceptată: se aplică echivalentelor, recalculează o singură dată, rămâne valabilă și devine propunere", () => {
+  const room = scored(["Zebră", "Zgribulici", "ZGRIBULICI", ""]);
+  assert.deepEqual(scores(room), [20, 0, 0, 0]);
+  contest(room, "p2", "p2");
+  contest(room, "p1", "p3"); // același răspuns canonic
+  assert.equal(room.contests.length, 1);
+  vote(room, "p3", true); // autor: nu votează
+  vote(room, "p1", true);
+  vote(room, "p1", false); // al doilea vot nu contează
+  assert.ok(!JSON.stringify(publicState(room, 0)).includes("ballots"));
+  assert.equal(room.contests[0].result, null);
+  vote(room, "p4", true);
+  assert.deepEqual(room.contests[0].result, { yes: 2, no: 0 });
+  assert.deepEqual(scores(room), [10, 5, 5, 0]);
+  assert.deepEqual(room.standings.map((s) => s.score), [10, 5, 5, 0]);
+  assert.deepEqual(room.accepted.animale, ["zgribulici"]);
+  assert.deepEqual(room.proposals, [{ category: "animale", id: "zgribulici", name: "Zgribulici" }]);
+  contest(room, "p1", "p2");
+  assert.equal(room.contests.length, 1);
+});
+
+test("contestație respinsă: un răspuns acceptat automat pierde punctele, celălalt urcă la 20", () => {
+  const room = scored(["Zebră", "Zimbru", ""]);
+  assert.deepEqual(scores(room), [10, 10, 0]);
+  contest(room, "p3", "p1");
+  vote(room, "p2", false);
+  vote(room, "p3", false);
+  assert.deepEqual(scores(room), [0, 20, 0]);
+  assert.deepEqual(room.proposals, []);
+});
+
+test("egalitate, zero voturi și zero eligibili păstrează verdictul; contestațiile se votează pe rând", () => {
+  const room = scored(["Zebră", "Zgribulici", ""]);
+  contest(room, "p1", "p1");
+  contest(room, "p1", "p2", 100_500);
+  assert.equal(publicState(room, 0).vote.n, 0);
+  vote(room, "p2", true);
+  vote(room, "p3", false);
+  assert.deepEqual([room.contests[0].result, publicState(room, 0).vote.n], [{ yes: 1, no: 1 }, 1]);
+  assert.ok(command(room, "p1", { t: "start", seq: 1 }, 102_000).error);
+  assert.ok(command(room, "p1", { t: "end", seq: 1 }, 102_000).error);
+  tick(room, 115_999);
+  assert.equal(room.contests[1].result, null);
+  tick(room, 116_000);
+  assert.deepEqual(room.contests[1].result, { yes: 0, no: 0 });
+  assert.deepEqual(scores(room), [20, 0, 0]);
+
+  const all = scored(["Zebră", "zebre"]);
+  contest(all, "p1", "p2");
+  assert.deepEqual(all.contests[0].result, { yes: 0, no: 0 });
+  assert.deepEqual(scores(all), [5, 5]);
+});
+
+test("spectatorii nu contestă și nu votează; la plecarea ultimului votant votul se încheie", () => {
+  const room = scored(["Zebră", "Zgribulici", ""]);
+  const { id } = join(room, token(9), "Spectator", 95_000);
+  assert.ok(contest(room, id, "p1").error);
+  contest(room, "p1", "p2");
+  vote(room, id, false);
+  assert.deepEqual(room.ballots, {});
+  vote(room, "p1", true);
+  leave(room, "p3", 102_000);
+  assert.deepEqual(room.contests[0].result, { yes: 1, no: 0 });
+  assert.equal(room.players[1].score, 10);
+});
+
+test("Gata: pornește când sunt toți, iar ultima rundă duce la podium doar după contestații", () => {
+  const ready = (room, id, now = 120_000) => command(room, id, { t: "ready", seq: 1 }, now);
+  const room = scored(["Zebră", "Zgribulici"]);
+  ready(room, "p1");
+  contest(room, "p1", "p2", 120_000);
+  assert.ok(ready(room, "p2").error);
+  vote(room, "p1", false, 121_000);
+  ready(room, "p1");
+  assert.equal(room.phase, "results"); // contestația a anulat „Gata” de dinainte
+  ready(room, "p2");
+  assert.deepEqual([room.phase, room.round, room.contests], ["starting", 2, []]);
+
+  const last = scored(["Zebră", "Zgribulici"]);
+  last.settings.rounds = 1;
+  contest(last, "p2", "p2", 120_000);
+  ready(last, "p1");
+  assert.equal(last.phase, "results");
+  vote(last, "p1", true, 121_000);
+  ready(last, "p1");
+  setOffline(last, "p2", 122_000);
+  tick(last, 151_999);
+  assert.equal(last.phase, "results"); // un deconectat e așteptat 30 s
+  tick(last, 152_000);
+  assert.deepEqual([last.phase, scores(last)], ["finished", [10, 10]]);
+});
+
 test("starea publică nu conține răspunsuri, tokenuri sau litera înainte de start", () => {
   const room = playing(2);
   command(room, "p2", { t: "answers", seq: 1, answers: { tari: "SecretulMeu" } }, 11_000);

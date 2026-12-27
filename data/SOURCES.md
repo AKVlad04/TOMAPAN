@@ -12,5 +12,5 @@ Datele au fost filtrate, unificate și normalizate. Coloana `sursă` din `dictio
 
 ## La publicarea jocului
 
-- GeoNames și Wiktionary cer atribuire vizibilă, de exemplu: „Dicționar: Wikidata, GeoNames (CC BY 4.0), Wiktionary (CC BY-SA 4.0)”, cu linkuri.
+- GeoNames și Wiktionary cer atribuire vizibilă, cu linkuri. Ea este în subsolul paginii (`public/index.html`) și trebuie păstrată.
 - Fiind derivat și din Wiktionary, dicționarul (`dictionary.tsv`, `dictionary.json`) se distribuie sub CC BY-SA 4.0. Codul jocului nu este afectat.

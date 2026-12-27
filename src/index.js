@@ -123,7 +123,10 @@ export class Room extends DurableObject {
     const presence = this.syncPresence();
     if (isExpired(this.room, now)) return this.destroy();
     if (tick(this.room, now) || presence) this.commit();
-    else this.schedule();
+    else {
+      this.schedule();
+      this.saveProposals();
+    }
   }
 
   /** Marchează ca deconectați jucătorii fără nicio conexiune deschisă. */
@@ -140,10 +143,29 @@ export class Room extends DurableObject {
   commit(broadcast = true) {
     this.ctx.storage.put("room", this.room);
     this.schedule();
+    this.saveProposals();
     if (!broadcast) return;
     const state = publicState(this.room, Date.now());
     for (const ws of this.ctx.getWebSockets()) {
-      if (ws.deserializeAttachment().id) this.send(ws, state);
+      const { id } = ws.deserializeAttachment();
+      if (id) this.send(ws, { ...state, voted: id in this.room.ballots });
+    }
+  }
+
+  /** Propunerile rămân în cameră până confirmă stocarea permanentă; dacă eșuează, reîncercăm la următoarea salvare. */
+  async saveProposals() {
+    const batch = [...this.room.proposals];
+    if (!batch.length || this.saving) return;
+    this.saving = true;
+    try {
+      await this.env.PROPOSALS.getByName("all").add(batch);
+      if (!this.room) return;
+      this.room.proposals = this.room.proposals.filter((p) => !batch.includes(p));
+      this.ctx.storage.put("room", this.room);
+    } catch (e) {
+      console.error("Propunerile nu au fost salvate:", e);
+    } finally {
+      this.saving = false;
     }
   }
 
@@ -165,5 +187,20 @@ export class Room extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) ws.close(GONE, "Camera a expirat.");
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+  }
+}
+
+/** Răspunsurile acceptate prin vot, din toate camerele, în așteptarea aprobării administratorului. */
+export class Proposals extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS proposals (
+      category TEXT, id TEXT, name TEXT, created_at INTEGER, PRIMARY KEY (category, id))`);
+  }
+
+  add(list) {
+    for (const { category, id, name } of list) {
+      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO proposals VALUES (?, ?, ?, ?)", category, id, name, Date.now());
+    }
   }
 }

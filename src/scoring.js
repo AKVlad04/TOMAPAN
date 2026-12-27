@@ -1,27 +1,30 @@
 // Punctaj și litere. Fără stare și fără rețea.
 import { check } from "./validation.js";
 
+const isRight = ({ status, voted }) => voted ?? (status === "valid" || status === "corrected");
+
 /**
+ * Pune punctele în celule și întoarce totalul fiecărui jucător. Un vot (`voted`) are prioritate față de dicționar.
  * 20 = singurul corect, 10 = corect și unic, 5 = corect și comun, 0 = invalid sau gol.
  * Două aliasuri ale aceleiași entități sunt același răspuns.
  */
-export function scoreRound({ letter, categories, answers, accepted = {} }) {
-  const ids = Object.keys(answers);
-  const totals = Object.fromEntries(ids.map((id) => [id, 0]));
-  const cells = {};
-  for (const cat of categories) {
-    const checked = Object.fromEntries(ids.map((id) => [id, check(cat, letter, answers[id][cat], accepted[cat])]));
-    const isRight = ({ status }) => status === "valid" || status === "corrected";
-    const all = Object.values(checked).filter(isRight);
-    cells[cat] = {};
-    for (const id of ids) {
-      const c = checked[id];
-      const points = !isRight(c) ? 0 : all.length === 1 ? 20 : all.filter((x) => x.id === c.id).length > 1 ? 5 : 10;
-      cells[cat][id] = { value: answers[id][cat] || "", points, ...c };
-      totals[id] += points;
+export function scoreCells(cells) {
+  const totals = {};
+  for (const row of Object.values(cells)) {
+    const all = Object.values(row).filter(isRight);
+    for (const [player, c] of Object.entries(row)) {
+      c.points = !isRight(c) ? 0 : all.length === 1 ? 20 : all.filter((x) => x.id === c.id).length > 1 ? 5 : 10;
+      totals[player] = (totals[player] ?? 0) + c.points;
     }
   }
-  return { cells, totals };
+  return totals;
+}
+
+export function scoreRound({ letter, categories, answers, accepted = {} }) {
+  const cells = Object.fromEntries(categories.map((cat) => [cat, Object.fromEntries(
+    Object.entries(answers).map(([player, a]) => [player, { value: a[cat] || "", ...check(cat, letter, a[cat], accepted[cat]) }])
+  )]));
+  return { cells, totals: scoreCells(cells) };
 }
 
 /** Alege o literă nefolosită; când lista se termină, o ia de la capăt fără să repete ultima literă. */

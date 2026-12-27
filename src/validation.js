@@ -66,7 +66,7 @@ function correct(index, key) {
 
 /**
  * status: empty | valid | corrected (greșeală mică, `name` e forma corectă) | unknown (poate fi contestat) | invalid.
- * `id` e același pentru toate variantele aceluiași răspuns, inclusiv pentru cele necunoscute.
+ * `id` e același pentru toate variantele aceluiași răspuns; „!” separă un răspuns invalid („Kraków” la C) de entitatea corectă.
  * `accepted`: id-urile acceptate de jucători în partida curentă, pentru categoria dată.
  */
 export function check(category, letter, value, accepted = []) {
@@ -80,7 +80,7 @@ export function check(category, letter, value, accepted = []) {
   if (full.startsWith(initial) && index.has(full)) return { status: "valid", ...index.get(full) };
   const key = toKey(bare);
   const onlyGeneric = stripPrefix(category, `${text} x`) === "x"; // „Lacul”, fără nume
-  if (!key.startsWith(initial) || key.length < 2 || onlyGeneric) return { status: "invalid" };
+  if (!key.startsWith(initial) || key.length < 2 || onlyGeneric) return { status: "invalid", id: `!${key || String(value).trim()}` };
   for (const candidate of [key, ...withoutArticle(category, bare)]) {
     if (index.has(candidate)) return { status: "valid", ...index.get(candidate) };
   }
