@@ -17,6 +17,7 @@ const els = {
   setupPanel: document.getElementById("setupPanel"),
   gamePanel: document.getElementById("gamePanel"),
   playerNameInput: document.getElementById("playerNameInput"),
+  maxPlayersSelect: document.getElementById("maxPlayersSelect"),
   createRoomBtn: document.getElementById("createRoomBtn"),
   joinRoomBtn: document.getElementById("joinRoomBtn"),
   roomIdInput: document.getElementById("roomIdInput"),
@@ -47,7 +48,7 @@ const state = {
   uid: getOrCreateUid(),
   playerName: "",
   roomId: null,
-  myRole: null, // 'P1' | 'P2' | 'S'
+  myRole: null, // 'P1'..'P5' | 'S'
   unsubRoom: null,
   room: null,
   answerDb: null,
@@ -58,6 +59,9 @@ const state = {
   lastStartKey: "",
   startAdvanceTimer: null,
 };
+
+const MIN_PLAYERS = 2;
+const MAX_PLAYERS = 5;
 
 boot().catch(showError);
 
@@ -85,7 +89,8 @@ function wireUI() {
   els.createRoomBtn.addEventListener("click", async () => {
     try {
       requirePlayerName();
-      const roomId = await createRoom();
+      const maxPlayers = clampPlayersCount(Number(els.maxPlayersSelect?.value || MIN_PLAYERS));
+      const roomId = await createRoom(maxPlayers);
       await joinRoom(roomId);
     } catch (e) {
       showError(e);
@@ -161,11 +166,15 @@ function initBoardUI() {
   // kept for backwards compatibility; no-op in TOMAPAN
 }
 
-async function createRoom() {
+async function createRoom(maxPlayers) {
   const roomId = generateRoomId();
   const ref = doc(db, "rooms", roomId);
   const letter = randomGameLetter();
   const categories = getCategories();
+  const mp = clampPlayersCount(maxPlayers);
+  const roleKeys = getRoleKeys(mp);
+  const players = Object.fromEntries(roleKeys.map((r) => [r, ""]));
+  players.P1 = state.uid;
 
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
@@ -175,12 +184,10 @@ async function createRoom() {
       createdAt: serverTimestamp(),
       status: "lobby",
       round: 1,
+      maxPlayers: mp,
       letter,
       categories,
-      players: {
-        P1: state.uid,
-        P2: "",
-      },
+      players,
       names: {
         [state.uid]: state.playerName,
       },
@@ -214,27 +221,33 @@ async function joinRoom(roomIdRaw) {
     }
 
     const room = snap.data();
-    const players = room.players || { P1: "", P2: "" };
+    const maxPlayers = clampPlayersCount(room.maxPlayers ?? MIN_PLAYERS);
+    const roleKeys = getRoleKeys(maxPlayers);
+    const players = ensurePlayersShape(room.players || {}, maxPlayers);
     const names = room.names || {};
     const left = room.left || {};
     const matchTotals = room.matchTotals || {};
 
     let myRole = "S";
 
-    if (!players.P1) {
-      players.P1 = state.uid;
-      myRole = "P1";
-      tx.update(ref, { players });
-    } else if (players.P1 === state.uid) {
-      myRole = "P1";
-    } else if (!players.P2) {
-      players.P2 = state.uid;
-      myRole = "P2";
-      tx.update(ref, { players });
-    } else if (players.P2 === state.uid) {
-      myRole = "P2";
-    } else {
-      myRole = "S";
+    // Reconnect to the same slot if already present.
+    for (const role of roleKeys) {
+      if (players[role] === state.uid) {
+        myRole = role;
+        break;
+      }
+    }
+
+    // Otherwise, claim the first free slot.
+    if (myRole === "S") {
+      for (const role of roleKeys) {
+        if (!players[role]) {
+          players[role] = state.uid;
+          myRole = role;
+          tx.update(ref, { players });
+          break;
+        }
+      }
     }
 
     // Always refresh my display name and mark me as not-left.
@@ -284,10 +297,14 @@ function renderRoom() {
   const room = state.room;
   if (!room) return;
 
-  const players = room.players || { P1: "", P2: "" };
+  const maxPlayers = clampPlayersCount(room.maxPlayers ?? MIN_PLAYERS);
+  const roleKeys = getRoleKeys(maxPlayers);
+  const players = ensurePlayersShape(room.players || {}, maxPlayers);
   const names = room.names || {};
   const round = Number.isFinite(room.round) ? room.round : 1;
-  const bothPlayers = Boolean(players.P1) && Boolean(players.P2);
+  const connectedUids = roleKeys.map((r) => players[r]).filter(Boolean);
+  const connectedCount = connectedUids.length;
+  const enoughPlayers = connectedCount >= maxPlayers;
   const status = room.status || "lobby";
 
   if (state.lastRoundSeen === null) state.lastRoundSeen = round;
@@ -312,43 +329,56 @@ function renderRoom() {
   }
 
   els.letterLabel.textContent = isPlaying || isFinished ? room.letter || "-" : "-";
-  els.phaseLabel.textContent = isFinished ? "Terminat" : isPlaying ? "În joc" : bothPlayers ? "Pregătit" : "Aștept";
+  els.phaseLabel.textContent =
+    isFinished
+      ? "Terminat"
+      : isPlaying
+        ? "În joc"
+        : isStarting
+          ? "Pornim"
+          : enoughPlayers
+            ? "Pregătit"
+            : `Aștept (${connectedCount}/${maxPlayers})`;
 
-  const p1Name = players.P1 ? (names[players.P1] || "Jucător 1") : "—";
-  const p2Name = players.P2 ? (names[players.P2] || "Jucător 2") : "—";
-  // Header field now displays players
-  els.mySymbolLabel.textContent = `${p1Name} / ${p2Name}`;
+  const playerNames = roleKeys.map((role, idx) => {
+    const uid = players[role];
+    if (!uid) return "—";
+    return names[uid] || `Jucător ${idx + 1}`;
+  });
+  els.mySymbolLabel.textContent = playerNames.join(" / ");
 
   // Second row shows cumulative score (punctaj parcurs)
   const matchTotals = room.matchTotals || {};
-  const p1Match = players.P1 ? (matchTotals[players.P1] ?? 0) : 0;
-  const p2Match = players.P2 ? (matchTotals[players.P2] ?? 0) : 0;
-  els.playersLabel.textContent = `${p1Match} – ${p2Match}`;
+  const matchParts = roleKeys.map((role) => {
+    const uid = players[role];
+    return uid ? (matchTotals[uid] ?? 0) : 0;
+  });
+  els.playersLabel.textContent = matchParts.join(" • ");
 
   // UX rules:
   // - Don't show inputs until BOTH connected AND creator pressed Start (status=playing)
   // - After Finish, hide inputs and only show results
-  const showForm = bothPlayers && isPlaying && !isFinished;
+  const showForm = enoughPlayers && isPlaying && !isFinished;
   els.answersForm.classList.toggle("hidden", !showForm);
 
   const canEdit = showForm && state.myRole !== "S";
   setFormEnabled(canEdit);
 
   // Waiting panel visibility
-  const showWaiting = !isFinished && (!bothPlayers || !isPlaying);
+  const showWaiting = !isFinished && (!enoughPlayers || !isPlaying);
   els.waitingPanel.classList.toggle("hidden", !showWaiting);
 
   // Start button only when both connected, not started, and I'm P1
-  const canStart = bothPlayers && !isPlaying && !isStarting && !isFinished && state.myRole === "P1";
+  const canStart = enoughPlayers && !isPlaying && !isStarting && !isFinished && state.myRole === "P1";
   els.startBtn.classList.toggle("hidden", !canStart);
 
   if (showWaiting) {
-    if (!bothPlayers) {
-      els.waitingSub.textContent = "Trimite link-ul prietenului. Câmpurile apar după Start.";
+    if (!enoughPlayers) {
+      els.waitingSub.textContent = `Aștept ${maxPlayers} jucători (${connectedCount}/${maxPlayers}). Trimite link-ul. Câmpurile apar după Start.`;
     } else if (isStarting) {
       els.waitingSub.textContent = "Pornim runda...";
     } else {
-      els.waitingSub.textContent = "Ambii jucători sunt conectați. Jucătorul 1 apasă Start.";
+      els.waitingSub.textContent = "Toți jucătorii sunt conectați. Jucătorul 1 apasă Start.";
     }
   }
 
@@ -360,7 +390,7 @@ function renderRoom() {
   }
 
   // Matrix start animation
-  if (bothPlayers && isStarting && !isFinished) {
+  if (enoughPlayers && isStarting && !isFinished) {
     const startKey = String(room.startedAtMs || room.startedAt?.seconds || room.startedAt || "") + ":" + String(round);
     if (startKey && state.lastStartKey !== startKey) {
       state.lastStartKey = startKey;
@@ -371,8 +401,8 @@ function renderRoom() {
     maybeAdvanceToPlaying(room).catch(() => {});
   }
 
-  if (!bothPlayers) {
-    setStatus("Aștept jucătorul 2... Trimite link-ul.");
+  if (!enoughPlayers) {
+    setStatus(`Aștept jucători (${connectedCount}/${maxPlayers})... Trimite link-ul.`);
   } else if (isFinished) {
     setStatus("Runda s-a terminat.");
   } else if (isPlaying) {
@@ -390,9 +420,12 @@ async function startRound(roomId) {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error("Camera nu există.");
     const room = snap.data();
-    const players = room.players || { P1: "", P2: "" };
-    const bothPlayers = Boolean(players.P1) && Boolean(players.P2);
-    if (!bothPlayers) throw new Error("Așteaptă să intre și al doilea jucător.");
+    const maxPlayers = clampPlayersCount(room.maxPlayers ?? MIN_PLAYERS);
+    const roleKeys = getRoleKeys(maxPlayers);
+    const players = ensurePlayersShape(room.players || {}, maxPlayers);
+    const connectedCount = roleKeys.map((r) => players[r]).filter(Boolean).length;
+    const enoughPlayers = connectedCount >= maxPlayers;
+    if (!enoughPlayers) throw new Error(`Așteaptă să intre toți jucătorii (${connectedCount}/${maxPlayers}).`);
     if (players.P1 !== state.uid) throw new Error("Doar Jucătorul 1 poate da Start.");
 
     const status = room.status || "lobby";
@@ -506,9 +539,12 @@ function scheduleSaveDraft(category) {
   if (!state.roomId) return;
   if (state.myRole === "S") return;
   const room = state.room;
-  const players = room?.players || { P1: "", P2: "" };
-  const bothPlayers = Boolean(players.P1) && Boolean(players.P2);
-  if (!bothPlayers) return;
+  const maxPlayers = clampPlayersCount(room?.maxPlayers ?? MIN_PLAYERS);
+  const roleKeys = getRoleKeys(maxPlayers);
+  const players = ensurePlayersShape(room?.players || {}, maxPlayers);
+  const connectedCount = roleKeys.map((r) => players[r]).filter(Boolean).length;
+  const enoughPlayers = connectedCount >= maxPlayers;
+  if (!enoughPlayers) return;
   if ((room?.status || "") !== "playing") return;
   if (room?.status === "finished") return;
 
@@ -540,9 +576,11 @@ async function finishRound(roomId) {
 
     if ((room.status || "lobby") === "finished") return;
 
-    const players = room.players || { P1: "", P2: "" };
-    const bothPlayers = Boolean(players.P1) && Boolean(players.P2);
-    if (!bothPlayers) throw new Error("Așteaptă să intre și al doilea jucător.");
+    const maxPlayers = clampPlayersCount(room.maxPlayers ?? MIN_PLAYERS);
+    const roleKeys = getRoleKeys(maxPlayers);
+    const players = ensurePlayersShape(room.players || {}, maxPlayers);
+    const playerUids = roleKeys.map((r) => players[r]).filter(Boolean);
+    if (playerUids.length < maxPlayers) throw new Error(`Așteaptă să intre toți jucătorii (${playerUids.length}/${maxPlayers}).`);
 
     const letter = String(room.letter || "").toUpperCase();
     const categories = Array.isArray(room.categories) ? room.categories : getCategories();
@@ -550,29 +588,24 @@ async function finishRound(roomId) {
     const matchTotals = room.matchTotals || {};
 
     const drafts = room.drafts || {};
-    const p1Uid = players.P1;
-    const p2Uid = players.P2;
-    const a1 = normalizeAnswers(drafts[p1Uid] || {});
-    const a2 = normalizeAnswers(drafts[p2Uid] || {});
+    const answersByUid = {};
+    for (const uid of playerUids) {
+      answersByUid[uid] = normalizeAnswers(drafts[uid] || {});
+      if (matchTotals[uid] == null) matchTotals[uid] = 0;
+    }
 
     const computed = computeScores({
       letter,
       categories,
-      p1Uid,
-      p2Uid,
-      answers1: a1,
-      answers2: a2,
+      playerUids,
+      answersByUid,
       answerSets: state.answerSets,
     });
 
-    if (matchTotals[p1Uid] == null) matchTotals[p1Uid] = 0;
-    if (matchTotals[p2Uid] == null) matchTotals[p2Uid] = 0;
-
-    const nextMatchTotals = {
-      ...matchTotals,
-      [p1Uid]: Number(matchTotals[p1Uid] || 0) + Number(computed.totals[p1Uid] || 0),
-      [p2Uid]: Number(matchTotals[p2Uid] || 0) + Number(computed.totals[p2Uid] || 0),
-    };
+    const nextMatchTotals = { ...matchTotals };
+    for (const uid of playerUids) {
+      nextMatchTotals[uid] = Number(matchTotals[uid] || 0) + Number(computed.totals[uid] || 0);
+    }
 
     tx.update(ref, {
       status: "finished",
@@ -583,11 +616,10 @@ async function finishRound(roomId) {
         letter,
         categories,
         round: Number.isFinite(room.round) ? room.round : 1,
+        maxPlayers,
         players,
-        answers: {
-          [p1Uid]: a1,
-          [p2Uid]: a2,
-        },
+        playerUids,
+        answers: answersByUid,
         pointsByCategory: computed.pointsByCategory,
         totals: computed.totals,
         matchTotals: nextMatchTotals,
@@ -754,22 +786,23 @@ function renderResultsIfFinished(room) {
   if (!isFinished) return;
 
   const final = room.final;
+  const maxPlayers = clampPlayersCount(final.maxPlayers ?? room.maxPlayers ?? MIN_PLAYERS);
+  const roleKeys = getRoleKeys(maxPlayers);
   const players = final.players || {};
-  const p1Uid = players.P1;
-  const p2Uid = players.P2;
+  const uids = roleKeys.map((r) => players[r]).filter(Boolean);
   const totals = final.totals || {};
-  const p1Total = totals[p1Uid] ?? 0;
-  const p2Total = totals[p2Uid] ?? 0;
 
   const matchTotals = final.matchTotals || room.matchTotals || {};
-  const p1Match = matchTotals[p1Uid] ?? 0;
-  const p2Match = matchTotals[p2Uid] ?? 0;
 
-  const finishBy = room.finishedBy === p1Uid ? "Jucător 1" : room.finishedBy === p2Uid ? "Jucător 2" : "—";
+  const finishIdx = uids.findIndex((uid) => uid === room.finishedBy);
+  const finishBy = finishIdx >= 0 ? `Jucător ${finishIdx + 1}` : "—";
   const roundNo = Number.isFinite(final.round) ? final.round : "?";
-  els.resultsMeta.textContent = `Runda ${roundNo} • Finish: ${finishBy} • Runda: J1=${p1Total} / J2=${p2Total} • Parcurs: J1=${p1Match} / J2=${p2Match}`;
 
-  els.resultsTable.innerHTML = buildResultsTableHtml(final);
+  const roundParts = uids.map((uid, idx) => `J${idx + 1}=${totals[uid] ?? 0}`);
+  const matchParts = uids.map((uid, idx) => `J${idx + 1}=${matchTotals[uid] ?? 0}`);
+  els.resultsMeta.textContent = `Runda ${roundNo} • Finish: ${finishBy} • Rundă: ${roundParts.join(" / ")} • Parcurs: ${matchParts.join(" / ")}`;
+
+  els.resultsTable.innerHTML = buildResultsTableHtml(final, room.names || {});
 }
 
 async function markLeftAndMaybeDelete(roomId) {
@@ -780,21 +813,18 @@ async function markLeftAndMaybeDelete(roomId) {
     if (!snap.exists()) return;
     const room = snap.data();
 
-    const players = room.players || { P1: "", P2: "" };
-    const p1Uid = players.P1;
-    const p2Uid = players.P2;
+    const maxPlayers = clampPlayersCount(room.maxPlayers ?? MIN_PLAYERS);
+    const roleKeys = getRoleKeys(maxPlayers);
+    const players = ensurePlayersShape(room.players || {}, maxPlayers);
+    const playerUids = roleKeys.map((r) => players[r]).filter(Boolean);
     const left = room.left || {};
 
     left[state.uid] = true;
 
     const finished = (room.status || "") === "finished";
-    const bothPlayers = Boolean(p1Uid) && Boolean(p2Uid);
-    const bothLeft =
-      bothPlayers &&
-      Boolean(left[p1Uid]) &&
-      Boolean(left[p2Uid]);
+    const allLeft = playerUids.length > 0 && playerUids.every((uid) => Boolean(left[uid]));
 
-    if (finished && bothLeft) {
+    if (finished && allLeft) {
       tx.delete(ref);
     } else {
       tx.update(ref, {
@@ -831,60 +861,60 @@ function normalizePlayerName(v) {
   return String(v || "").trim().replace(/\s+/g, " ").slice(0, 24);
 }
 
-function buildResultsTableHtml(final) {
+function buildResultsTableHtml(final, names) {
   const categories = Array.isArray(final.categories) ? final.categories : getCategories();
+  const maxPlayers = clampPlayersCount(final.maxPlayers ?? MIN_PLAYERS);
+  const roleKeys = getRoleKeys(maxPlayers);
   const players = final.players || {};
-  const p1Uid = players.P1;
-  const p2Uid = players.P2;
+  const uids = roleKeys.map((r) => players[r]).filter(Boolean);
   const answers = final.answers || {};
-  const a1 = answers[p1Uid] || {};
-  const a2 = answers[p2Uid] || {};
   const pointsByCategory = final.pointsByCategory || {};
   const totals = final.totals || {};
   const matchTotals = final.matchTotals || {};
 
-  const header = `
-    <tr>
-      <th>Categorie</th>
-      <th>Jucător 1</th>
-      <th>Pct</th>
-      <th>Jucător 2</th>
-      <th>Pct</th>
-    </tr>
-  `;
+  const headerCells = ["<th>Categorie</th>"];
+  uids.forEach((uid, idx) => {
+    const label = names?.[uid] ? String(names[uid]) : `Jucător ${idx + 1}`;
+    headerCells.push(`<th>${escapeHtml(label)}</th>`, "<th>Pct</th>");
+  });
+
+  const header = `<tr>${headerCells.join("")}</tr>`;
 
   const rows = categories
     .map((cat) => {
       const p = pointsByCategory[cat] || {};
-      const p1 = p[p1Uid] ?? 0;
-      const p2 = p[p2Uid] ?? 0;
-      const v1 = escapeHtml(String(a1[cat] || ""));
-      const v2 = escapeHtml(String(a2[cat] || ""));
+      const cells = [];
+      for (const uid of uids) {
+        const a = answers[uid] || {};
+        const vv = escapeHtml(String(a[cat] || ""));
+        const pp = p[uid] ?? 0;
+        cells.push(
+          `<td>${vv || "<span class=\"pill\">—</span>"}</td>`,
+          `<td><strong>${pp}</strong></td>`
+        );
+      }
       return `
         <tr>
           <td><span class="pill">${escapeHtml(prettyCategory(cat))}</span></td>
-          <td>${v1 || "<span class=\"pill\">—</span>"}</td>
-          <td><strong>${p1}</strong></td>
-          <td>${v2 || "<span class=\"pill\">—</span>"}</td>
-          <td><strong>${p2}</strong></td>
+          ${cells.join("")}
         </tr>
       `;
     })
     .join("");
 
+  const totalCells = ["<th>Total rundă</th>"];
+  uids.forEach((uid) => {
+    totalCells.push("<th></th>", `<th>${totals[uid] ?? 0}</th>`);
+  });
+
+  const matchCells = ["<th>Punctaj parcurs</th>"];
+  uids.forEach((uid) => {
+    matchCells.push("<th></th>", `<th>${matchTotals[uid] ?? 0}</th>`);
+  });
+
   const footer = `
-    <tr>
-      <th colspan="2">Total rundă</th>
-      <th>${totals[p1Uid] ?? 0}</th>
-      <th></th>
-      <th>${totals[p2Uid] ?? 0}</th>
-    </tr>
-    <tr>
-      <th colspan="2">Punctaj parcurs</th>
-      <th>${matchTotals[p1Uid] ?? 0}</th>
-      <th></th>
-      <th>${matchTotals[p2Uid] ?? 0}</th>
-    </tr>
+    <tr>${totalCells.join("")}</tr>
+    <tr>${matchCells.join("")}</tr>
   `;
 
   return `<thead>${header}</thead><tbody>${rows}</tbody><tfoot>${footer}</tfoot>`;
@@ -920,65 +950,82 @@ function escapeHtml(s) {
     .replaceAll("'", "&#39;");
 }
 
-function computeScores({ letter, categories, p1Uid, p2Uid, answers1, answers2, answerSets }) {
+function computeScores({ letter, categories, playerUids, answersByUid, answerSets }) {
+  const uids = Array.isArray(playerUids) ? playerUids.filter(Boolean) : [];
   const pointsByCategory = {};
-  const totals = { [p1Uid]: 0, [p2Uid]: 0 };
+  const totals = Object.fromEntries(uids.map((uid) => [uid, 0]));
   const details = {};
 
   for (const cat of categories) {
-    const v1 = String(answers1?.[cat] || "").trim();
-    const v2 = String(answers2?.[cat] || "").trim();
+    const values = {};
+    const correct = {};
+    const normalized = {};
 
-    const ok1 = isCorrectAnswer({ letter, category: cat, value: v1, answerSets });
-    const ok2 = isCorrectAnswer({ letter, category: cat, value: v2, answerSets });
-
-    const n1 = normalizeForCompare(v1);
-    const n2 = normalizeForCompare(v2);
-
-    let p1 = 0;
-    let p2 = 0;
-
-    if (!v1 && !v2) {
-      p1 = 0;
-      p2 = 0;
-    } else if (v1 && !v2) {
-      p1 = ok1 ? 10 : 0;
-      p2 = 0;
-    } else if (!v1 && v2) {
-      p1 = 0;
-      p2 = ok2 ? 10 : 0;
-    } else {
-      // both wrote something
-      if (ok1 && ok2) {
-        if (n1 && n2 && n1 === n2) {
-          p1 = 5;
-          p2 = 5;
-        } else {
-          p1 = 10;
-          p2 = 10;
-        }
-      } else if (ok1 && !ok2) {
-        p1 = 10;
-        p2 = 0;
-      } else if (!ok1 && ok2) {
-        p1 = 0;
-        p2 = 10;
-      } else {
-        p1 = 0;
-        p2 = 0;
-      }
+    for (const uid of uids) {
+      const v = String(answersByUid?.[uid]?.[cat] || "").trim();
+      values[uid] = v;
+      const ok = isCorrectAnswer({ letter, category: cat, value: v, answerSets });
+      correct[uid] = ok;
+      normalized[uid] = ok ? normalizeForCompare(v) : "";
     }
 
-    pointsByCategory[cat] = { [p1Uid]: p1, [p2Uid]: p2 };
-    totals[p1Uid] += p1;
-    totals[p2Uid] += p2;
-    details[cat] = {
-      [p1Uid]: { value: v1, correct: ok1 },
-      [p2Uid]: { value: v2, correct: ok2 },
-    };
+    // Count duplicates among correct answers.
+    const freq = new Map();
+    for (const uid of uids) {
+      const key = normalized[uid];
+      if (!key) continue;
+      freq.set(key, (freq.get(key) || 0) + 1);
+    }
+
+    const points = {};
+    for (const uid of uids) {
+      const v = values[uid];
+      const ok = correct[uid];
+      if (!v || !ok) {
+        points[uid] = 0;
+        continue;
+      }
+      const key = normalized[uid];
+      const count = freq.get(key) || 0;
+      points[uid] = count >= 2 ? 5 : 10;
+    }
+
+    pointsByCategory[cat] = points;
+    for (const uid of uids) {
+      totals[uid] += Number(points[uid] || 0);
+    }
+
+    details[cat] = Object.fromEntries(
+      uids.map((uid) => [uid, { value: values[uid], correct: Boolean(correct[uid]) }])
+    );
   }
 
   return { pointsByCategory, totals, details };
+}
+
+function clampPlayersCount(n) {
+  const x = Number(n);
+  if (!Number.isFinite(x)) return MIN_PLAYERS;
+  return Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.round(x)));
+}
+
+function getRoleKeys(maxPlayers) {
+  const mp = clampPlayersCount(maxPlayers);
+  const out = [];
+  for (let i = 1; i <= mp; i++) out.push(`P${i}`);
+  return out;
+}
+
+function ensurePlayersShape(players, maxPlayers) {
+  const mp = clampPlayersCount(maxPlayers);
+  const roleKeys = getRoleKeys(mp);
+  const p = players && typeof players === "object" ? { ...players } : {};
+  for (const role of roleKeys) {
+    if (p[role] == null) p[role] = "";
+  }
+  // Always keep P1 present as a key for older rooms.
+  if (p.P1 == null) p.P1 = "";
+  return p;
 }
 
 function isCorrectAnswer({ letter, category, value, answerSets }) {

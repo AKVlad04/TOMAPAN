@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Joc 2 jucători (Realtime)</title>
+    <title>Joc 2–5 jucători (Realtime)</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -14,6 +14,15 @@
 
           <div class="row">
             <input id="playerNameInput" class="input" placeholder="Numele tău" autocomplete="name" />
+          </div>
+
+          <div class="row">
+            <select id="maxPlayersSelect" class="input" aria-label="Număr jucători">
+              <option value="2" selected>2 jucători</option>
+              <option value="3">3 jucători</option>
+              <option value="4">4 jucători</option>
+              <option value="5">5 jucători</option>
+            </select>
           </div>
 
           <div class="row">
@@ -69,7 +78,7 @@
             </div>
 
             <div class="waiting" id="waitingPanel">
-              <div class="waitingTitle">Aștept să se conecteze ambii jucători</div>
+              <div class="waitingTitle">Aștept să se conecteze jucătorii</div>
               <div class="waitingSub" id="waitingSub">Trimite link-ul prietenului. După ce intră, Jucătorul 1 apasă Start.</div>
               <div class="row wrap">
                 <button id="startBtn" class="primary" type="button">Start</button>
@@ -124,7 +133,7 @@
               </div>
 
               <div class="note">
-                Când cineva apasă <strong>Finish</strong>, runda se oprește pentru amândoi și se calculează scorul.
+                Când cineva apasă <strong>Finish</strong>, runda se oprește pentru toți și se calculează scorul.
               </div>
             </form>
 
