@@ -30,6 +30,7 @@ export function createRoom(code, now) {
     host: null,
     nextId: 1,
     players: [],
+    accepted: {}, // categorie → id-uri necunoscute dicționarului, valabile până la finalul partidei (completat de vot, M3)
     answers: {}, // participanții rundei curente → răspunsuri; privat până la results
     locked: [],
     final: [],
@@ -96,7 +97,7 @@ function toLobby(room) {
   for (const p of room.players) p.score = 0;
   Object.assign(room, {
     phase: "lobby", round: 0, letter: null, startedAt: null, deadline: null, stoppedBy: null,
-    answers: {}, locked: [], final: [], results: null, standings: null,
+    accepted: {}, answers: {}, locked: [], final: [], results: null, standings: null,
   });
 }
 

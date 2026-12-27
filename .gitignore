@@ -5,3 +5,4 @@ node_modules/
 
 # Optional local notes
 *.local
+.cache/

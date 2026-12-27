@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --ip 0.0.0.0 --port 8787",
-    "test": "node --test"
+    "test": "node --test",
+    "dictionary": "node scripts/dictionary/fetch.mjs && node scripts/dictionary/build.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.177.0"

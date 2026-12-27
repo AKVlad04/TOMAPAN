@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { command, createRoom, join, leave, publicState, setOffline, tick } from "../src/game.js";
 import { pickLetter, scoreRound } from "../src/scoring.js";
+import { check } from "../src/validation.js";
 import { stopRule } from "../public/shared/rules.js";
 
 const token = (n) => String(n).padStart(20, "x");
@@ -23,6 +25,77 @@ test("punctaj 20 / 10 / 5 / 0", () => {
   assert.deepEqual(round({ a: { tari: "Austria" }, b: { tari: "Atlantida" }, c: {} }), { a: 20, b: 0, c: 0 });
   assert.deepEqual(round({ a: { tari: "Austria" }, b: { tari: " AUSTRIA" }, c: { tari: "Albania" } }), { a: 5, b: 5, c: 10 });
   assert.deepEqual(round({ a: { tari: "Brazilia" } }), { a: 0 });
+});
+
+test("aliasurile aceleiași entități sunt același răspuns", () => {
+  const same = (category, letter, ...values) => {
+    const ids = values.map((v) => {
+      const c = check(category, letter, v);
+      assert.equal(c.status, "valid", v);
+      return c.id;
+    });
+    assert.equal(new Set(ids).size, 1, values.join(" / "));
+  };
+  same("orase", "C", "Cluj", "Cluj-Napoca", "Cluj Napoca", "CLUJNAPOCA");
+  same("orase", "T", "Târgu Mureș", "Tîrgu Mureș", "targu mures");
+  same("ape", "D", "Dunăre", "Dunărea", "Fluviul Dunărea", "Danube");
+  same("tari", "S", "SUA", "Statele Unite ale Americii", "Statele Unite");
+  same("munti", "B", "Bucegi", "Munții Bucegi", "Muntii Bucegi", "bucegii");
+  same("plante", "G", "Ghiocel", "Ghiocei", "Ghiocelul", "Ghioceii");
+  same("animale", "C", "Câine", "Câinele", "Câini", "Câinii");
+  same("animale", "V", "Vulpe", "Vulpea", "Vulpi", "Vulpile");
+  same("nume", "A", "Ana-Maria", "Ana Maria", "Anamaria");
+  const score = scoreRound({ letter: "D", categories: ["ape"], answers: { a: { ape: "Dunăre" }, b: { ape: "Dunarea" }, c: { ape: "Don" } } });
+  assert.deepEqual(score.totals, { a: 5, b: 5, c: 10 });
+});
+
+test("prefixele generice nu dau inițiala; componentele numelui propriu rămân", () => {
+  const status = (category, letter, value) => check(category, letter, value).status;
+  for (const [category, right, wrong, value] of [
+    ["ape", "N", "M", "Marea Neagră"], ["munti", "B", "M", "Munții Bucegi"],
+    ["ape", "S", "L", "Lacul Snagov"], ["ape", "A", "O", "Oceanul Atlantic"],
+  ]) {
+    assert.equal(status(category, right, value), "valid", value);
+    assert.equal(status(category, wrong, value), "invalid", value);
+  }
+  assert.equal(status("ape", "L", "Lacul"), "invalid");
+  assert.equal(status("munti", "P", "Piatra Craiului"), "valid");
+  assert.equal(status("munti", "M", "Mont Blanc"), "valid");
+  assert.equal(status("munti", "V", "Vârful cu Dor"), "valid");
+  assert.equal(status("orase", "B", "Baia Mare"), "valid");
+  assert.equal(status("tari", "T", "Țara Galilor"), "valid");
+  for (const c of ["Anglia:A", "Scoția:S", "Irlanda de Nord:I", "Kosovo:K", "Taiwan:T"]) assert.equal(status("tari", ...c.split(":").reverse()), "valid", c);
+  assert.notEqual(check("tari", "I", "Irlanda de Nord").id, check("tari", "I", "Irlanda").id);
+});
+
+test("greșeli mici: corectate doar când sunt neambigue și nu la răspunsuri scurte", () => {
+  const elephant = check("animale", "E", "Elefamt");
+  assert.deepEqual([elephant.status, elephant.name], ["corrected", "Elefant"]);
+  assert.equal(elephant.id, check("animale", "E", "elefant").id);
+  assert.equal(check("tari", "F", "Frantza").status, "corrected");
+  assert.equal(check("animale", "L", "Lelefant").status, "unknown"); // inițiala nu se corectează
+  assert.equal(check("animale", "U", "Urz").status, "unknown");
+  assert.equal(check("ape", "S", "Sahara").status, "unknown");
+  assert.equal(check("nume", "M", "Marim").status, "unknown");
+  assert.equal(check("tari", "A", "!!!").status, "invalid");
+  assert.equal(check("tari", "A", "  ").status, "empty");
+});
+
+test("răspunsurile necunoscute au id stabil și pot fi acceptate pentru partida curentă", () => {
+  const { status, id } = check("animale", "Z", "Zburătoarea Xyz");
+  assert.equal(status, "unknown");
+  const round = { letter: "Z", categories: ["animale"], answers: { a: { animale: "zburatoarea-xyz" }, b: {} } };
+  assert.equal(scoreRound(round).totals.a, 0);
+  assert.equal(scoreRound({ ...round, accepted: { animale: [id] } }).totals.a, 20);
+});
+
+test("răspunsurile uzuale din auditul M0 sunt acceptate", () => {
+  const { uzuale } = JSON.parse(readFileSync(new URL("./m0-answers.json", import.meta.url)));
+  const rejected = Object.entries(uzuale).flatMap(([cat, list]) => list.filter((v) => {
+    const { status } = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((l) => check(cat === "tariAlt" ? "tari" : cat, l, v)).find((c) => c.status !== "invalid");
+    return status === "unknown";
+  }));
+  assert.deepEqual(rejected, []);
 });
 
 test("litere fără repetare până la epuizare", () => {

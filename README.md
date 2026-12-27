@@ -18,8 +18,20 @@ Pe calculator: `http://localhost:8787`. Pentru telefoane din aceeași rețea Wi-
 ## Structură
 
 - `public/shared/rules.js` – categorii, litere, setări și pragurile STOP (configurarea jocului)
-- `src/scoring.js` – dicționar, validare și punctaj
+- `src/validation.js` – validarea răspunsurilor (aliasuri, prefixe geografice, greșeli de tastare); `src/text.js` – normalizarea
+- `src/scoring.js` – punctaj și alegerea literei
 - `src/game.js` – starea camerei, rundele, gazda
 - `src/index.js` – Worker și Durable Object: conexiuni, salvare, alarmă
 - `public/` – interfața
-- `data/answers.seed.json` – dicționarul, folosit doar pe server
+- `data/dictionary.json` – dicționarul, folosit doar pe server (generat, nu se editează)
+- `data/dictionary.tsv` – același dicționar, cu sursa fiecărei entități; licențele sunt în `data/SOURCES.md`
+
+## Dicționar
+
+Corecturile și adăugirile se fac în `data/dictionary-manual.json` (`"Denumire|alias|alias"`), apoi:
+
+```
+npm run dictionary
+```
+
+Prima rulare descarcă sursele în `.cache/` (aprox. 1 GB). Poate dura peste o oră, fiindcă serviciul QLever limitează interogările; dacă se întrerupe, reia de unde a rămas.
