@@ -40,6 +40,13 @@ export default {
       if (!user) return new Response(null, { status: 401 });
       return env.SOCIAL.getByName("all").fetch("https://social/", { headers: { Upgrade: "websocket", "X-User": user.id, "X-Invisible": String(user.invisible) } });
     }
+    if (url.pathname === "/sw.js") {
+      // Versiunea publicării intră în service worker, deci telefoanele află singure că există una nouă.
+      const file = await env.ASSETS.fetch(url);
+      return new Response(`const VERSION = ${JSON.stringify(env.VERSION.id)};\n${await file.text()}`, {
+        headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" },
+      });
+    }
     const [, code, action] = url.pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\/(ws|qr\.svg)$/) || [];
     if (action === "ws") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response(null, { status: 426 });

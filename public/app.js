@@ -6,6 +6,7 @@ import { drawReveal, fontsReady, table } from "./reveal.js";
 import { pose, react } from "./react.js";
 import { socialKit } from "./social.js";
 import { forget, statsScreens } from "./stats.js";
+import { keepUpdated } from "./pwa.js";
 
 let net = null;
 let me = null;
@@ -29,6 +30,7 @@ let page = 0; // pagina de rezultate deschisă
 let drawnSeq = -1; // runda a cărei extragere s-a încheiat pe acest telefon
 let stoppedAt = 0;
 let waitTimer = null;
+let offline = false; // serverul nu răspunde; se vede doar când nu suntem deja într-o cameră
 
 const serverNow = () => Date.now() + clockOffset;
 const self = () => state.players.find((p) => p.id === me);
@@ -95,7 +97,12 @@ const social = socialKit({
   inviteTo: (id) => state?.phase === "lobby" && net?.send({ t: "invite", user: id }),
   enterRoom: (code) => { screen().el.inert = true; net?.send({ t: "leave" }); reset(); intent = null; enter(code); },
 });
-const loaded = api("GET", "").catch(() => { /* fără conturi se joacă în continuare ca invitat */ });
+/** Întreabă serverul cine suntem. Fără conturi se joacă în continuare ca invitat; fără server, deloc. */
+const probe = () => api("GET", "").then(() => { offline = false; }, (e) => { offline = e.status === undefined; });
+const loaded = probe();
+addEventListener("offline", () => { offline = true; route(); });
+addEventListener("online", () => probe().then(route));
+const updates = keepUpdated(() => !net && view === "home" && !$("dialog[open]"));
 
 /** Cu ce intră în cameră: profilul contului sau numele și personajul de pe acest telefon. */
 const myself = () => user ?? { name: myName, char: look.char };
@@ -138,7 +145,7 @@ app.addEventListener("click", (e) => {
 // ---------- intrare și ieșire ----------
 
 /** Anunțul vechi nu trece pe ecranul următor; cine are ceva de spus o face după `show`. */
-function show(name) { view = name; note(""); route(); }
+function show(name) { view = name; note(""); route(); updates.apply(); }
 
 /** Fără nume nu se intră nicăieri: îl cerem o singură dată, apoi continuăm. */
 async function begin(next) {
@@ -164,6 +171,7 @@ function reset() {
   waitTimer = null;
   if ($("#ask").open) $("#ask").close();
   social.leftRoom();
+  updates.check();
   store("tomapan_room", "");
   history.replaceState({}, "", location.pathname);
 }
@@ -182,7 +190,12 @@ function enter(code) {
   net = connect({
     path: `/api/rooms/${code}/ws`, hello: { t: "join", token, name: myself().name, look: user ? { char: user.char } : look },
     onMessage,
-    onOnline: (ok) => { lost = !ok && Boolean(state); showNote(); },
+    onOnline: (ok) => {
+      lost = !ok && Boolean(state);
+      showNote();
+      if (ok) offline = false;
+      else if (!state) { offline = true; route(); }
+    },
     onClosed: (reason) => {
       const inside = Boolean(state);
       reset();
@@ -270,8 +283,10 @@ function open(name, key = "", cut = false) {
 }
 
 function route() {
+  if (offline && !state && (net || view === "home")) return open("offline");
   if (!net) return open(view);
   if (!state) {
+    if (screen()?.name === "offline") return open("wait");
     // Conectarea durează de obicei o clipă; ecranul de așteptare apare doar dacă întârzie.
     waitTimer ??= setTimeout(() => { if (net && !state) open("wait"); }, 600);
     return;
@@ -662,6 +677,28 @@ const screens = {
   wait(ctx) {
     ctx.el.innerHTML = `${guy(6, "calm")}<h1>Mă conectez la cameră</h1><button class="chip">Renunță</button>`;
     ctx.on("click", ".chip", exitRoom);
+  },
+
+  offline(ctx) {
+    ctx.el.innerHTML = `<button class="chip" type="button">Renunță</button><div><h1>Fără semnal</h1><p role="status">TOMAPAN se joacă pe internet, cu ceilalți.<br>Când revine conexiunea, continui singur.</p></div><button class="hero" type="button" aria-label="Trezește personajul">${guy(6, "sleep")}</button><div class="bar"><button>Reconectează-te</button></div>`;
+    const button = ctx.$(".bar button");
+    const retry = async () => { await probe(); if (screen().el === ctx.el) route(); };
+    const again = () => ctx.after(5000, async () => { await retry(); again(); });
+    again();
+    ctx.on("click", ".hero", (b) => greet(ctx, b, 6, "sleep"));
+    ctx.on("click", ".chip", exitRoom);
+    ctx.on("click", ".bar button", async () => {
+      button.disabled = true;
+      button.textContent = "Caut semnal…";
+      await retry();
+      if (!offline) return;
+      button.disabled = false;
+      button.textContent = "Reconectează-te";
+      shake(ctx.$(".hero"));
+    });
+    const paint = () => { ctx.$(".chip").hidden = !net; };
+    paint();
+    return paint;
   },
 
   /** Aceleași benzi înainte de a deschide camera și, pentru gazdă, din lobby. */

@@ -5,6 +5,7 @@
   "scripts": {
     "migrate": "wrangler d1 migrations apply DB --local",
     "dev": "npm run migrate && wrangler dev --ip 0.0.0.0 --port 8787",
+    "deploy": "npm test && wrangler d1 migrations apply DB --remote && wrangler deploy",
     "test": "node --test",
     "dictionary": "node scripts/dictionary/fetch.mjs && node scripts/dictionary/build.mjs"
   },

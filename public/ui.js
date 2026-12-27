@@ -89,10 +89,12 @@ export function fitText(el, max, min, width) {
 }
 
 // Pe iPhone tastatura acoperă pagina: aplicația ocupă doar ce rămâne vizibil.
-const view = window.visualViewport;
+const view = window.visualViewport, fullHeight = window.screen.height;
 function fitViewport() {
   if (!view || innerWidth >= 600) return;
-  app.style.setProperty("--vh", `${view.height}px`);
+  // Instalată pe iPhone, aplicația ocupă tot ecranul; acolo înălțimea vizibilă poate ieși mai mică cu bara de sus.
+  const whole = navigator.standalone && view.height > fullHeight * 0.8;
+  app.style.setProperty("--vh", whole ? "100vh" : `${view.height}px`);
   app.style.top = `${view.offsetTop}px`;
 }
 view?.addEventListener("resize", fitViewport);
