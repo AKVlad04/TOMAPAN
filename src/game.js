@@ -3,6 +3,7 @@
 import {
   CATEGORIES, LETTERS, SETTINGS, MIN_PLAYERS, MAX_PLAYERS, MAX_ANSWER, cleanName, countFilled, isChar, revealMs, stopRule,
 } from "../public/shared/rules.js";
+import { addRound, closeGame, newGame } from "./history.js";
 import { pickLetter, scoreCells, scoreRound } from "./scoring.js";
 import { toKey } from "./text.js";
 
@@ -37,7 +38,9 @@ export function createRoom(code, now) {
     players: [],
     accepted: {}, // categorie → id-uri necunoscute dicționarului, acceptate prin vot până la finalul partidei
     proposals: [], // acceptate prin vot, încă netrimise în stocarea permanentă
-    contests: [], // contestațiile rundei, în ordine: { cat, id, result }; prima fără result se votează acum
+    game: null, // fișa partidei în curs, vezi history.js
+    saves: [], // partide încheiate, încă nepreluate pentru scrierea în D1
+    contests: [], // contestațiile rundei, în ordine: { cat, id, by, result }; prima fără result se votează acum
     ballots: {}, // jucător → vot, doar pentru contestația curentă; nu se publică
     ready: [],
     answers: {}, // participanții rundei curente → răspunsuri; privat până la results
@@ -73,7 +76,8 @@ export function join(room, token, rawName, now, look, user = null) {
     room.players.push(player);
   }
   const taken = active(room).filter((p) => p !== player).map((p) => p.name);
-  player.user = user;
+  // La o reconectare fără cont (sesiunea nu a putut fi citită), locul rămâne al aceluiași cont.
+  player.user = user ?? (player.left ? null : player.user) ?? null;
   player.name = name;
   for (let i = 2; taken.includes(player.name); i++) player.name = `${name} ${i}`;
   player.char = pickCharacter(room, player, look?.char);
@@ -103,8 +107,11 @@ export function leave(room, id, now) {
   room.ready = room.ready.filter((x) => x !== id);
   if (room.host === id) room.host = (online(room)[0] || active(room)[0])?.id ?? null;
   if (!online(room).length) room.emptySince ??= now;
-  if (!active(room).length) toLobby(room);
-  else {
+  if (!active(room).length) {
+    if (room.results) runVotes(room, now);
+    conclude(room, now);
+    toLobby(room);
+  } else {
     scoreIfComplete(room, now);
     runVotes(room, now);
     advanceIfReady(room, now);
@@ -115,13 +122,15 @@ function toLobby(room) {
   room.players = active(room);
   for (const p of room.players) p.score = 0;
   Object.assign(room, {
-    phase: "lobby", round: 0, letter: null, startedAt: null, deadline: null, stoppedBy: null,
+    phase: "lobby", game: null, round: 0, letter: null, startedAt: null, deadline: null, stoppedBy: null,
     accepted: {}, contests: [], ballots: {}, ready: [], answers: {}, times: {}, locked: [], final: [], results: null, reveal: null, standings: null,
   });
 }
 
 function startRound(room, now) {
   if (online(room).length < MIN_PLAYERS) return { error: `E nevoie de minimum ${MIN_PLAYERS} jucători conectați.` };
+  if (!room.round) room.game = newGame(now);
+  else if (room.game) addRound(room.game, room);
   Object.assign(room, {
     phase: "starting",
     seq: room.seq + 1,
@@ -255,8 +264,25 @@ function closeVote(room, contest) {
 function advance(room, now) {
   if (room.reveal) return { error: "Întâi se prezintă toate categoriile." };
   if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };
-  if (!room.settings.rounds || room.round < room.settings.rounds) return startRound(room, now);
+  if (!isLastRound(room)) return startRound(room, now);
+  finish(room, now);
+}
+
+const isLastRound = (room) => room.settings.rounds > 0 && room.round >= room.settings.rounds;
+
+/** Punctajul e definitiv: partida intră o singură dată la salvat. */
+function finish(room, now) {
+  if (room.game) {
+    addRound(room.game, room);
+    room.saves.push(closeGame(room.game, room, now));
+    room.game = null;
+  }
   room.phase = "finished";
+}
+
+/** Toate rundele s-au jucat, dar s-a plecat fără „Gata”: partida e încheiată, nu abandonată. */
+export function conclude(room, now) {
+  if (room.phase === "results" && isLastRound(room) && !currentContest(room)) finish(room, now);
 }
 
 /** Întoarce true dacă au fost toți gata și jocul a mers mai departe. */
@@ -381,7 +407,7 @@ export function command(room, id, msg, now) {
       if (!isPresented(room, cat, now)) return { error: "Poți contesta după ce apar toate răspunsurile." };
       if (!Object.values(room.results.cells[cat]).some((c) => c.id === answer)) return;
       if (room.contests.some((c) => c.cat === cat && c.id === answer)) return; // deja contestat în această rundă
-      room.contests.push({ cat, id: answer, result: null });
+      room.contests.push({ cat, id: answer, by: id, result: null });
       room.ready = []; // punctajul se poate schimba: fiecare confirmă din nou după vot
       runVotes(room, now);
     } else if (current && room.contests[msg.n] === current && typeof msg.accept === "boolean"
@@ -408,13 +434,13 @@ export function command(room, id, msg, now) {
   } else if (msg.t === "end" && room.phase === "results") {
     if (room.reveal) return;
     if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };
-    room.phase = "finished";
+    finish(room, now);
   } else if (msg.t === "rematch" && room.phase === "finished") {
     toLobby(room);
   }
 }
 
-/** Ce văd toți jucătorii. Nu conține răspunsuri, voturi, tokenuri sau litera înainte de start. */
+/** Ce văd toți jucătorii. Nu conține răspunsuri, voturi, autorii contestațiilor, tokenuri sau litera înainte de start. */
 export function publicState(room, now) {
   const contest = currentContest(room);
   return {
@@ -442,7 +468,7 @@ export function publicState(room, now) {
       locked: room.locked.includes(p.id),
       ready: room.ready.includes(p.id),
     })),
-    contests: room.contests,
+    contests: room.contests.map(({ by, ...c }) => c),
     vote: contest ? { n: room.contests.indexOf(contest), voters: voters(room, contest), cast: Object.keys(room.ballots).length } : null,
     results: room.results,
     reveal: room.reveal,

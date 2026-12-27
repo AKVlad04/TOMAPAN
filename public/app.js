@@ -3,6 +3,7 @@ import { connect } from "./net.js";
 import { CROWN, ICON, TINT, guy, logo } from "./art.js";
 import { $, app, calm, clamp, count, esc, fitText, html, mount, replay, screen, shake, sync } from "./ui.js";
 import { drawReveal, fontsReady, table } from "./reveal.js";
+import { forget, statsScreens } from "./stats.js";
 
 let net = null;
 let me = null;
@@ -13,7 +14,7 @@ let finalSentFor = -1;
 let saveTimer = null;
 
 // Ce ține doar de acest telefon, nu de cameră.
-let view = "home"; // ecranul dinaintea camerei: home, name, join, create, login, signup, profile, password
+let view = "home"; // ecranul dinaintea camerei: home, name, join, create, login, signup, profile, password, stats, game
 let intent = null; // ce urmează după nume: { code } sau { create: true }
 let creating = false;
 let rules = Object.fromEntries(Object.entries(SETTINGS).map(([k, s]) => [k, s.default]));
@@ -82,7 +83,8 @@ async function api(method, path, body) {
     if (res.status === 401 && user) { user = null; if (!net) show("login"); }
     throw Object.assign(new Error(data.error), { status: res.status });
   }
-  user = data.user;
+  if ("user" in data) user = data.user;
+  return data;
 }
 const loaded = api("GET", "").catch(() => { /* fără conturi se joacă în continuare ca invitat */ });
 
@@ -286,6 +288,31 @@ function route() {
 const top = (title, back, extra = "") => `<header class="top"><button ${back} aria-label="Înapoi">${ICON.back}</button><h1>${title}</h1>${extra}</header>`;
 const EXIT = `<button class="exit" type="button" aria-label="Ieși din cameră">${ICON.exit}</button>`;
 
+/** Pagini orizontale cu file: se trec cu degetul sau din file. `onTurn(i)` se cheamă și la prima așezare. */
+function pager(ctx, start, onTurn) {
+  const area = ctx.$(".view"), track = ctx.$(".track"), tabs = ctx.$$(".tabs button");
+  let at = start;
+  const turn = (i, instant) => {
+    at = clamp(i, 0, tabs.length - 1);
+    if (instant) track.style.transition = "none";
+    track.style.transform = `translateX(${-100 * at}%)`;
+    if (instant) { void track.offsetWidth; track.style.transition = ""; }
+    tabs.forEach((t, k) => t.setAttribute("aria-current", k === at));
+    [...track.children].forEach((s, k) => { s.inert = k !== at; });
+    onTurn(at);
+  };
+  turn(start, true);
+  let sx = null, sy = 0;
+  area.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  area.addEventListener("touchend", (e) => {
+    if (sx == null) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    sx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) turn(at + (dx < 0 ? 1 : -1));
+  });
+  ctx.on("click", "[data-i]", (b) => turn(Number(b.dataset.i)));
+}
+
 /** Fiecare personaj are gestul lui; atins din nou, trece la următorul. */
 const GESTURES = [
   { mood: "shout", ms: 620, frames: [{ transform: "none" }, { transform: "scale(1.12,.84)", offset: 0.15 }, { transform: "translateY(-42%) scale(.94,1.1)", offset: 0.45 }, { transform: "scale(1.1,.88)", offset: 0.78 }, { transform: "none" }] },
@@ -430,6 +457,8 @@ const judged = (c) => (c.status === "corrected" ? c.name : written(c));
 // ---------- ecrane ----------
 
 const screens = {
+  ...statsScreens({ api, show, user: () => user, top, greet, pager, play: () => begin({ create: true }) }),
+
   home(ctx) {
     const crowd = [5, 7, 3, 8, 6, 1, 4, 9, 0, 2];
     ctx.el.innerHTML = `<button class="about" type="button">Despre joc</button><button class="tag"></button>${logo()}<div class="belt" aria-hidden="true"><div>${[0, 1].map(() => CATEGORIES.map((c) => `<span>${ICON[c.id]}${c.label}</span>`).join("")).join("")}</div></div>
@@ -519,10 +548,11 @@ const screens = {
   },
 
   profile(ctx) {
+    forget();
     const { name, username, char, createdAt } = user, day = new Date(createdAt).toLocaleDateString("ro", { day: "numeric", month: "long", year: "numeric" });
     const PREFS = { visible: "Profil vizibil pentru ceilalți", searchable: "Pot fi găsit după username" };
     ctx.el.innerHTML = `${top("Profilul tău", 'data-view="home"', '<button class="chip out">Ieși</button>')}<div class="card" style="--t:${TINT[char]}"><h2>${esc(name)}</h2><button class="hero" type="button" aria-label="Salută personajul"></button><p><b>@${esc(username)}</b><span>din ${day}</span></p></div>
-      <div class="prefs"><small>Se vor aplica odată cu prietenii și căutarea</small>${Object.entries(PREFS).map(([k, text]) => `<button role="switch" data-k="${k}">${text}<i></i></button>`).join("")}<button data-view="password">Schimbă parola${ICON.next}</button></div><div class="bar"><button class="edit">Editează</button></div>`;
+      <div class="prefs"><small>Se vor aplica odată cu prietenii și căutarea</small>${Object.entries(PREFS).map(([k, text]) => `<button role="switch" data-k="${k}">${text}<i></i></button>`).join("")}<button data-view="password">Schimbă parola${ICON.next}</button></div><div class="bar split"><button data-view="stats">Statistici</button><button class="edit">Editează</button></div>`;
     fitText(ctx.$("h2"), Math.round(clamp(ctx.el.clientWidth * 0.16, 40, 64)), 26, () => ctx.$("h2").clientWidth);
     const hero = ctx.$(".hero");
     swap(hero, char);
@@ -956,15 +986,7 @@ const screens = {
   results(ctx) {
     const cats = state.categories.map(catOf), { results } = state, mine = results.players.some((p) => p.id === me);
     ctx.el.innerHTML = `<div class="view"><div class="track">${["me", ...cats].map((c, i) => `<section class="scroll">${EXIT}<h2>${i ? c.label : mine ? 'Ai luat <b class="n">0</b> <span></span>' : `Runda cu litera ${results.letter}`}</h2><ul class="${i ? "versus" : "own"}"></ul></section>`).join("")}</div></div><nav class="tabs" aria-label="Categorii"><button data-i="0">${mine ? "Tu" : "Tot"}</button>${cats.map((c, i) => `<button data-i="${i + 1}">${ICON[c.id]}</button>`).join("")}</nav><div class="bar"><button class="ready">Vezi clasamentul</button></div>`;
-    const track = ctx.$(".track"), area = ctx.$(".view"), tabs = ctx.$$(".tabs button"), lists = ctx.$$("ul");
-    const turn = (i, instant) => {
-      page = clamp(i, 0, cats.length);
-      if (instant) track.style.transition = "none";
-      track.style.transform = `translateX(${-100 * page}%)`;
-      if (instant) { void track.offsetWidth; track.style.transition = ""; }
-      tabs.forEach((t, k) => t.setAttribute("aria-current", k === page));
-      [...track.children].forEach((s, k) => { s.inert = k !== page; });
-    };
+    const tabs = ctx.$$(".tabs button"), lists = ctx.$$("ul");
     const contestOf = (cat, cell) => state.contests.find((c) => c.cat === cat && c.id === cell.id);
 
     const ownRow = (c, i) => {
@@ -995,17 +1017,7 @@ const screens = {
       count(ctx.$(".n"), ctx.total = total);
     };
     update();
-    turn(page, true);
-
-    let sx = null, sy = 0;
-    area.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-    area.addEventListener("touchend", (e) => {
-      if (sx == null) return;
-      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-      sx = null;
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) turn(page + (dx < 0 ? 1 : -1));
-    });
-    ctx.on("click", "[data-i]", (b) => turn(Number(b.dataset.i)));
+    pager(ctx, page, (i) => { page = i; });
     ctx.on("click", ".contest", (b) => send("contest", { cat: b.dataset.cat, id: b.dataset.id }));
     ctx.on("click", ".ready", () => { after = "standings"; route(); });
     return update;

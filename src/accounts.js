@@ -1,6 +1,7 @@
 // Conturile opționale: creare, autentificare, sesiuni și profil, peste D1. Jocul merge și fără ele.
 import { PASSWORD, USERNAME, cleanName, isChar } from "../public/shared/rules.js";
 import { NOBODY } from "./password.js";
+import { readGame, readGames, readStats } from "./stats.js";
 
 const SESSION_MS = 60 * 24 * 3600_000;
 const MINUTE = 60_000;
@@ -175,15 +176,27 @@ const actions = {
     ]);
     return { user: profileOf(session), cookie: cookie(url, token, SESSION_MS) };
   },
+
+  "GET /api/account/stats": ({ session, env }) => readStats(env.DB, session.id),
+
+  "GET /api/account/games": ({ session, env, url }) =>
+    readGames(env.DB, session.id, Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER),
+
+  /** Același răspuns pentru o partidă străină și pentru una care nu există. */
+  async "GET /api/account/games/:id"({ session, env, url }) {
+    const game = await readGame(env.DB, session.id, url.pathname.split("/").at(-1));
+    if (!game) throw new Refusal(404, "Partida nu există sau nu ai jucat-o din acest cont.");
+    return game;
+  },
 };
-const PRIVATE = ["PATCH /api/account", "POST /api/account/password"];
+const PRIVATE = ["PATCH /api/account", "POST /api/account/password", "GET /api/account/stats", "GET /api/account/games", "GET /api/account/games/:id"];
 
 const reply = (status, data, setCookie) => Response.json(data, {
   status, headers: { "Cache-Control": "no-store", ...(setCookie && { "Set-Cookie": setCookie }) },
 });
 
 export async function accounts(request, env, url) {
-  const route = `${request.method} ${url.pathname}`, action = actions[route];
+  const route = `${request.method} ${url.pathname.replace(/\/[0-9a-f-]{36}$/, "/:id")}`, action = actions[route];
   if (!action) return reply(404, { error: "Pagina nu există." });
   try {
     let body = {};

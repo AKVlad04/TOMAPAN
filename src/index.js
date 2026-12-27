@@ -2,13 +2,15 @@ import { DurableObject } from "cloudflare:workers";
 import { renderSVG } from "uqr";
 import { accounts, userIdOf } from "./accounts.js";
 import { hashPassword, verifyPassword } from "./password.js";
-import { command, createRoom, isExpired, join, nextWake, publicState, setOffline, tick } from "./game.js";
+import { saveGame } from "./history.js";
+import { command, conclude, createRoom, isExpired, join, nextWake, publicState, setOffline, tick } from "./game.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_SOCKETS = 30;
 const MAX_MESSAGE = 4096;
 const SWEEP_MS = 30_000;
 const STALE_MS = 45_000; // clientul trimite „ping” la 10 s
+const GIVE_UP_MS = 7 * 24 * 3600_000; // cât încercăm să scriem o partidă în D1
 
 // Coduri de închidere după care clientul nu mai încearcă reconectarea.
 const REFUSED = 4003;
@@ -54,6 +56,9 @@ export class Room extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.room = (await ctx.storage.get("room")) ?? null;
       this.alarmAt = await ctx.storage.getAlarm();
+      this.unsaved = await ctx.storage.list({ prefix: "game:" }); // partide încheiate, până confirmă D1; trăiesc și după cameră
+      this.retryAt = 0;
+      if (this.room) this.room.saves ??= []; // cameră deschisă înainte de istoric
       if (this.room && this.syncPresence()) this.commit();
     });
   }
@@ -122,16 +127,24 @@ export class Room extends DurableObject {
 
   alarm() {
     this.alarmAt = null;
-    if (!this.room) return;
     const now = Date.now();
+    if (!this.room) {
+      this.saveGames();
+      return this.schedule();
+    }
     for (const ws of this.ctx.getWebSockets()) {
       const seen = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
       if (now - Math.max(seen, ws.deserializeAttachment().at) > STALE_MS) ws.close(1001);
     }
     const presence = this.syncPresence();
-    if (isExpired(this.room, now)) return this.destroy();
+    if (isExpired(this.room, now)) {
+      conclude(this.room, now);
+      this.queueGames();
+      return this.destroy();
+    }
     if (tick(this.room, now) || presence) this.commit();
     else {
+      this.saveGames();
       this.schedule();
       this.saveProposals();
     }
@@ -149,7 +162,9 @@ export class Room extends DurableObject {
   }
 
   commit(broadcast = true) {
+    this.queueGames();
     this.ctx.storage.put("room", this.room);
+    this.saveGames();
     this.schedule();
     this.saveProposals();
     if (!broadcast) return;
@@ -177,10 +192,45 @@ export class Room extends DurableObject {
     }
   }
 
+  /** Mută partidele încheiate din cameră în coada de salvat; scrierile din aceeași clipă ajung pe disc împreună. */
+  queueGames() {
+    for (const game of this.room.saves.splice(0)) {
+      this.unsaved.set(`game:${game.id}`, game);
+      this.ctx.storage.put(`game:${game.id}`, game);
+    }
+  }
+
+  /** Scrie în D1 fără să țină jocul în loc. La eșec reîncearcă din ce în ce mai rar: după 5 s, apoi cel mult la 30 de minute. */
+  async saveGames() {
+    const now = Date.now();
+    if (!this.unsaved.size || this.savingGames || now < this.retryAt) return;
+    this.savingGames = true;
+    const oldest = Math.min(...[...this.unsaved.values()].map((g) => g.endedAt));
+    this.retryAt = now + Math.min(30 * 60_000, Math.max(5000, (now - oldest) / 2));
+    try {
+      for (const [key, game] of this.unsaved) {
+        try {
+          await saveGame(this.env.DB, game);
+        } catch (e) {
+          console.error("Partida nu a fost salvată:", e);
+          if (now - game.endedAt < GIVE_UP_MS) continue;
+        }
+        this.unsaved.delete(key);
+        this.ctx.storage.delete(key);
+      }
+      if (!this.unsaved.size) this.retryAt = 0;
+      if (!this.room && !this.unsaved.size) await this.ctx.storage.deleteAll();
+    } finally {
+      this.savingGames = false;
+    }
+  }
+
   /** O singură alarmă; una mai devreme decât e nevoie rămâne, ca să nu scriem la fiecare mesaj. */
   schedule() {
-    let at = nextWake(this.room);
-    if (this.room.emptySince == null) at = Math.min(at, Date.now() + SWEEP_MS);
+    let at = this.room ? nextWake(this.room) : Infinity;
+    if (this.room?.emptySince === null) at = Math.min(at, Date.now() + SWEEP_MS);
+    if (this.unsaved.size) at = Math.min(at, Math.max(this.retryAt, Date.now() + 5000)); // și cât o scriere e încă în curs
+    if (at === Infinity) return;
     if (this.alarmAt != null && this.alarmAt <= at) return;
     this.alarmAt = at;
     this.ctx.storage.setAlarm(at);
@@ -194,7 +244,11 @@ export class Room extends DurableObject {
     this.room = null;
     for (const ws of this.ctx.getWebSockets()) ws.close(GONE, "Camera a expirat.");
     await this.ctx.storage.deleteAlarm();
-    await this.ctx.storage.deleteAll();
+    this.alarmAt = null;
+    if (!this.unsaved.size) return this.ctx.storage.deleteAll();
+    await this.ctx.storage.delete("room");
+    this.saveGames();
+    this.schedule();
   }
 }
 
