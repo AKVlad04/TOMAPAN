@@ -21,7 +21,7 @@ export const BODY = [
   ["M2 100a48 66 0 0 1 96 0z", [[37, 64, 9.5], [63, 64, 9.5]], [50, 83]],
   ["M7 100V38a21.5 21.5 0 0 1 43-5 21.5 21.5 0 0 1 43 5v62z", [[31, 44, 11], [69, 44, 11]], [50, 70]],
 ];
-/** Personaj. Expresia se schimbă din clasă: m-calm, m-happy, m-worry, m-shout, m-win. */
+/** Personaj. Expresia se schimbă din clasă: m-calm, m-happy, m-worry, m-shout, m-win, m-shy, m-sleep. */
 export function guy(char, mood = "calm") {
   const [body, eyes, [mx, my]] = BODY[char]; const ink = "#0c0c0a";
   return `<svg class="guy m-${mood}" viewBox="0 0 100 100" style="--t:${TINT[char]}" aria-hidden="true"><path fill="${TINT[char]}" d="${body}"/>
@@ -42,6 +42,10 @@ export const PATH = {
   star: "M12 1l3.3 7.3 7.7.8-5.7 5.3 1.6 7.8L12 18.3 5.1 22.2l1.6-7.8L1 9.1l7.7-.8z",
   crown: "M1 5.5l5.5 5L12 2l5.5 8.5L23 5.5 20.5 18h-17zM3.5 19.5h17V22h-17z",
   abc: "M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM17.25 12.5 22.5 22H12z", bolt: BOLT, clock: "M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22zM10.5 5v8l5.5 3.5 1.5-2.5-4-2.5V5z",
+  friends: "M8 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM0 21.5C0 16 3 13 8 13s8 3 8 8.5zM16.5 5a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1-1.6-.35 6.4 6.4 0 0 0 .3-6.9A3.8 3.8 0 0 1 16.5 5zM17.8 21.5c0-3.3-.9-5.8-2.6-7.5 5.3-.6 8.8 2.3 8.8 7.5z",
+  mail: "M1 4h22v16H1zM4.5 7v1.8L12 13.5l7.5-4.7V7L12 11.7z", plus: "M9.5 2h5v7.5H22v5h-7.5V22h-5v-7.5H2v-5h7.5z",
+  gear: "M10 1h4l.6 3.2 2 .85 2.7-1.85 2.8 2.8-1.85 2.7.85 2L24 11.3v3.4l-3.1.6-.85 2 1.85 2.7-2.8 2.8-2.7-1.85-2 .85L14 23h-4l-.6-3.2-2-.85-2.7 1.85-2.8-2.8 1.85-2.7-.85-2L0 12.7V9.3l2.9-.6.85-2L1.9 4 4.7 1.2l2.7 1.85 2-.85zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  close: "M5 1.5 12 8.5 19 1.5 22.5 5 15.5 12 22.5 19 19 22.5 12 15.5 5 22.5 1.5 19 8.5 12 1.5 5z",
   exit: "M2 2h11v5h-3.5V5.5h-4v13h4V17H13v5H2zM14.5 6l7.5 6-7.5 6v-4H8v-4h6.5z",
 };
 export const ICON = Object.fromEntries(Object.entries(PATH).map(([id, d]) => [id, s(d)]));

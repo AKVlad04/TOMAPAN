@@ -11,16 +11,16 @@ let stats = null, list = null; // ce s-a citit deja; se uită la revenirea în p
 let tab = 0, letter = null, scrolled = 0, opened = null, openedRound = 0;
 export function forget() { stats = list = letter = null; tab = scrolled = 0; }
 
-const num = (n, digits = 1) => n.toLocaleString("ro", { maximumFractionDigits: digits, useGrouping: false });
-const percent = (k) => (k == null ? "–" : `${Math.round(k * 100)}%`);
+export const num = (n, digits = 1) => n.toLocaleString("ro", { maximumFractionDigits: digits, useGrouping: false });
+export const percent = (k) => (k == null ? "–" : `${Math.round(k * 100)}%`);
 /** „o rundă”, „5 runde”, „20 de runde” */
-const many = (n, one, more) => (n === 1 ? one : `${n} ${n === 0 || (n % 100 > 0 && n % 100 < 20) ? "" : "de "}${more}`);
+export const many = (n, one, more) => (n === 1 ? one : `${n} ${n === 0 || (n % 100 > 0 && n % 100 < 20) ? "" : "de "}${more}`);
 /** Doar cuvântul, când numărul stă separat, mare: „20” + „de runde”. */
-const noun = (n, one, more) => (n === 1 ? one : many(n, one, more).slice(`${n} `.length));
+export const noun = (n, one, more) => (n === 1 ? one : many(n, one, more).slice(`${n} `.length));
 const rounds = (n) => many(n, "o rundă", "runde");
 const seconds = (ms) => (ms == null ? "–" : `${num(ms / 1000)} s`);
 const labelOf = (id) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
-function when(at, { long, time = true } = {}) {
+export function when(at, { long, time = true } = {}) {
   const d = new Date(at), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), ago = Math.round((day(new Date()) - day(d)) / 864e5);
   const date = ago === 0 ? "Azi" : ago === 1 ? "Ieri" : d.toLocaleDateString("ro", { day: "numeric", month: long ? "long" : "short", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
   return !time ? date : `${date}, ${d.toLocaleTimeString("ro", { hour: "2-digit", minute: "2-digit" })}`;

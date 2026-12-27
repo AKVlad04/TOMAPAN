@@ -35,6 +35,9 @@ export const PASSWORD = { min: 8, max: 128 };
 export const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
 export const isChar = (c) => Number.isInteger(c) && c >= 0 && c < MAX_PLAYERS;
 
+/** Reacțiile din lobby; desenele lor sunt în public/react.js, în aceeași ordine. */
+export const REACTIONS = ["Salut", "Râs", "Inimă", "Ochelari", "Provocare", "Aplauze", "Somn", "Furie"];
+
 /** Ritmul prezentării unei categorii (secunde): titlul, fiecare jucător, bonusul de 20 dacă există, apoi punctele proprii. */
 export const REVEAL = { intro: 1.4, single: 1.55, bonus: 1.1, finish: 0.44 };
 export const revealMs = (players, bonus) => (REVEAL.intro + players * REVEAL.single + (bonus ? REVEAL.bonus : 0) + REVEAL.finish) * 1000;

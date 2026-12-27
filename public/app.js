@@ -1,8 +1,10 @@
-import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS, PASSWORD, REVEAL, SETTINGS, USERNAME, cleanName, countFilled, revealMs, stopRule } from "./shared/rules.js";
+import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS, PASSWORD, REVEAL, REACTIONS, SETTINGS, USERNAME, cleanName, countFilled, revealMs, stopRule } from "./shared/rules.js";
 import { connect } from "./net.js";
 import { CROWN, ICON, TINT, guy, logo } from "./art.js";
 import { $, app, calm, clamp, count, esc, fitText, html, mount, replay, screen, shake, sync } from "./ui.js";
 import { drawReveal, fontsReady, table } from "./reveal.js";
+import { pose, react } from "./react.js";
+import { socialKit } from "./social.js";
 import { forget, statsScreens } from "./stats.js";
 
 let net = null;
@@ -14,7 +16,7 @@ let finalSentFor = -1;
 let saveTimer = null;
 
 // Ce ține doar de acest telefon, nu de cameră.
-let view = "home"; // ecranul dinaintea camerei: home, name, join, create, login, signup, profile, password, stats, game
+let view = "home"; // ecranul dinaintea camerei: home, name, join, create, login, signup, profile, settings, password, stats, game, friends, find
 let intent = null; // ce urmează după nume: { code } sau { create: true }
 let creating = false;
 let rules = Object.fromEntries(Object.entries(SETTINGS).map(([k, s]) => [k, s.default]));
@@ -80,12 +82,19 @@ async function api(method, path, body) {
     throw new Error("Nu ajung la server. Verifică internetul.");
   }
   if (!res.ok) {
-    if (res.status === 401 && user) { user = null; if (!net) show("login"); }
+    if (res.status === 401 && user) { user = null; social.account(); if (!net) show("login"); }
     throw Object.assign(new Error(data.error), { status: res.status });
   }
-  if ("user" in data) user = data.user;
+  if ("user" in data) { user = data.user; social.account(); }
   return data;
 }
+/** Prietenii, prezența și invitațiile. Jocul merge și fără ele. */
+const social = socialKit({
+  api, show, user: () => user, top, greet, pager, note, ask,
+  room: () => state && { code: state.code, playing: !["lobby", "finished"].includes(state.phase), users: state.players.map((p) => p.user) },
+  inviteTo: (id) => state?.phase === "lobby" && net?.send({ t: "invite", user: id }),
+  enterRoom: (code) => { screen().el.inert = true; net?.send({ t: "leave" }); reset(); intent = null; enter(code); },
+});
 const loaded = api("GET", "").catch(() => { /* fără conturi se joacă în continuare ca invitat */ });
 
 /** Cu ce intră în cameră: profilul contului sau numele și personajul de pe acest telefon. */
@@ -154,6 +163,7 @@ function reset() {
   clearTimeout(waitTimer);
   waitTimer = null;
   if ($("#ask").open) $("#ask").close();
+  social.leftRoom();
   store("tomapan_room", "");
   history.replaceState({}, "", location.pathname);
 }
@@ -170,7 +180,7 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    code, token, name: myself().name, look: user ? { char: user.char } : look,
+    path: `/api/rooms/${code}/ws`, hello: { t: "join", token, name: myself().name, look: user ? { char: user.char } : look },
     onMessage,
     onOnline: (ok) => { lost = !ok && Boolean(state); showNote(); },
     onClosed: (reason) => {
@@ -215,6 +225,8 @@ function onMessage(msg) {
     else draft = { seq: msg.seq, answers: msg.answers, at: {} };
     return;
   }
+  if (msg.t === "react") return screen().el.react?.(msg);
+  if (msg.t === "invited") return social.invited(msg);
   if (msg.t !== "state") return;
   const before = state;
   state = msg;
@@ -224,7 +236,7 @@ function onMessage(msg) {
   if (before?.seq !== msg.seq) { after = "standings"; page = 0; seen = {}; }
   // Doar la prima intrare: după refresh, personajul din cameră poate fi altul pentru că așa a ales.
   if (!before && msg.phase === "lobby" && msg.code !== store("tomapan_room") && myself().char != null && self().char !== myself().char) note("Personajul tău e deja luat. Atinge-l pe cel primit ca să alegi altul.");
-  if (before && before.phase !== msg.phase) note("");
+  if (before && before.phase !== msg.phase) { note(""); social.closeSheet(); }
   if (before && before.host !== me && msg.host === me) note("Acum ești gazda camerei.");
   store("tomapan_room", msg.code);
   if (newRoom && msg.phase === "lobby" && isHost()) {
@@ -234,6 +246,7 @@ function onMessage(msg) {
   if (msg.phase === "collecting" && self()?.inRound && finalSentFor !== msg.seq && sendAnswers({ final: true })) finalSentFor = msg.seq;
   if (before?.phase === "playing" && !before.stoppedBy && msg.stoppedBy === me) stoppedAt = Date.now();
   route();
+  social.drawKnock();
 }
 
 function sendAnswers(extra) {
@@ -268,7 +281,7 @@ function route() {
   const now = screen();
   if (phase === "lobby") {
     editing &&= isHost();
-    return editing ? open("create", "room") : choosing ? open("name", "room") : open("lobby");
+    return editing ? open("create", "room") : choosing ? open("name", "room") : open("lobby", state.code);
   }
   editing = choosing = false;
   if (phase === "starting" || (phase === "playing" && drawnSeq !== seq && state.startedAt > serverNow())) return open("draw", seq);
@@ -285,7 +298,7 @@ function route() {
 
 // ---------- bucăți comune ----------
 
-const top = (title, back, extra = "") => `<header class="top"><button ${back} aria-label="Înapoi">${ICON.back}</button><h1>${title}</h1>${extra}</header>`;
+function top(title, back, extra = "") { return `<header class="top"><button ${back} aria-label="Înapoi">${ICON.back}</button><h1>${title}</h1>${extra}</header>`; }
 const EXIT = `<button class="exit" type="button" aria-label="Ieși din cameră">${ICON.exit}</button>`;
 
 /** Pagini orizontale cu file: se trec cu degetul sau din file. `onTurn(i)` se cheamă și la prima așezare. */
@@ -457,6 +470,7 @@ const judged = (c) => (c.status === "corrected" ? c.name : written(c));
 // ---------- ecrane ----------
 
 const screens = {
+  ...social.screens,
   ...statsScreens({ api, show, user: () => user, top, greet, pager, play: () => begin({ create: true }) }),
 
   home(ctx) {
@@ -466,7 +480,7 @@ const screens = {
     const tag = ctx.$(".tag");
     const paint = () => {
       const { name, char } = myself();
-      tag.innerHTML = `${guy(char ?? 6, "happy")}<span>${name ? `<b>${esc(name)}</b>` : ""}${user ? "<small>Profilul tău</small>" : "<small class=\"in\">Intră în cont</small>"}</span>`;
+      tag.innerHTML = `${guy(char ?? 6, "happy")}<span>${name ? `<b>${esc(name)}</b>` : ""}${user ? `<small class="${social.summary() ? "news" : ""}">${social.summary() || "Profilul tău"}</small>` : "<small class=\"in\">Intră în cont</small>"}</span>`;
       tag.style.setProperty("--t", TINT[char ?? 6]);
     };
     paint();
@@ -537,43 +551,35 @@ const screens = {
 
   password(ctx) {
     gate(ctx, {
-      title: "Schimbă parola", back: "profile", char: user.char, hello: "Celelalte dispozitive vor ieși din cont.", go: "Schimbă parola", blame: { 403: 0, 400: 1 },
+      title: "Schimbă parola", back: "settings", char: user.char, hello: "Celelalte dispozitive vor ieși din cont.", go: "Schimbă parola", blame: { 403: 0, 400: 1 },
       fields: [
         { id: "current", label: "Parola actuală", secret: true, auto: "current-password", hint: "Cea cu care intri acum.", empty: "Scrie parola actuală." },
         { id: "next", label: "Parola nouă", secret: true, auto: "new-password", hint: `Minim ${PASSWORD.min} caractere.`, empty: "Scrie parola nouă.", check: shortPassword },
       ],
       submit: ([current, next]) => api("POST", "/password", { current, next }),
-      cheer: () => { show("profile"); note("Parola e schimbată. Celelalte dispozitive au ieșit din cont."); },
+      cheer: () => { show("settings"); note("Parola e schimbată. Celelalte dispozitive au ieșit din cont."); },
     });
   },
 
   profile(ctx) {
     forget();
     const { name, username, char, createdAt } = user, day = new Date(createdAt).toLocaleDateString("ro", { day: "numeric", month: "long", year: "numeric" });
-    const PREFS = { visible: "Profil vizibil pentru ceilalți", searchable: "Pot fi găsit după username" };
-    ctx.el.innerHTML = `${top("Profilul tău", 'data-view="home"', '<button class="chip out">Ieși</button>')}<div class="card" style="--t:${TINT[char]}"><h2>${esc(name)}</h2><button class="hero" type="button" aria-label="Salută personajul"></button><p><b>@${esc(username)}</b><span>din ${day}</span></p></div>
-      <div class="prefs"><small>Se vor aplica odată cu prietenii și căutarea</small>${Object.entries(PREFS).map(([k, text]) => `<button role="switch" data-k="${k}">${text}<i></i></button>`).join("")}<button data-view="password">Schimbă parola${ICON.next}</button></div><div class="bar split"><button data-view="stats">Statistici</button><button class="edit">Editează</button></div>`;
+    ctx.el.innerHTML = `${top("Profilul tău", 'data-view="home"', `<button class="gear" data-view="settings" aria-label="Setări">${ICON.gear}</button>`)}<div class="card" style="--t:${TINT[char]}"><h2>${esc(name)}</h2><button class="hero" type="button" aria-label="Salută personajul"></button><p><b>@${esc(username)}</b><span>din ${day}</span></p></div>
+      <button class="gang" data-view="friends"></button><div class="bar split"><button data-view="stats">Statistici</button><button class="edit">Editează</button></div>`;
     fitText(ctx.$("h2"), Math.round(clamp(ctx.el.clientWidth * 0.16, 40, 64)), 26, () => ctx.$("h2").clientWidth);
     const hero = ctx.$(".hero");
     swap(hero, char);
     follow(ctx, hero);
     ctx.on("click", ".hero", () => greet(ctx, hero, char, "happy"));
-    const paint = () => ctx.$$("[role=switch]").forEach((b) => b.setAttribute("aria-checked", Boolean(user?.privacy[b.dataset.k])));
-    paint();
-    ctx.on("click", "[role=switch]", async (b) => {
-      const on = !user.privacy[b.dataset.k];
-      b.setAttribute("aria-checked", on);
-      try { await api("PATCH", "", { privacy: { [b.dataset.k]: on } }); } catch (e) { note(e.message); }
-      paint();
-    });
+    const gang = ctx.$(".gang");
+    let drawn = null;
+    const paint = () => {
+      const near = social.online().slice(0, 3), str = `<span>Prieteni<small>${social.summary() || "Caută, adaugă, cheamă la joc"}</small></span><i>${near.map((p) => guy(p.char, "happy")).join("")}</i>${ICON.next}`;
+      if (drawn !== str) gang.innerHTML = drawn = str;
+    };
     ctx.on("click", ".edit", () => { intent = null; show("name"); });
-    ctx.on("click", ".out", () => ask("Ieși din cont?", "Ies", async () => {
-      try {
-        await api("POST", "/logout", {});
-        show("home");
-        note("Ai ieșit din cont. Poți juca și ca invitat.");
-      } catch (e) { note(e.message); }
-    }));
+    paint();
+    return paint;
   },
 
   /** Numele și personajul: ale invitatului, înainte de cameră, sau ale contului. Din lobby, doar personajul, cu cele ocupate marcate. */
@@ -689,14 +695,72 @@ const screens = {
 
   lobby(ctx) {
     const { code } = state;
-    ctx.el.innerHTML = `${top("Camera", 'class="exit"', '<button class="chip">Regulile</button>')}<div class="code"><strong aria-label="Codul camerei ${[...code].join(" ")}">${code.slice(0, 3)}<br>${code.slice(3)}</strong><button class="qr" aria-label="Mărește codul QR"><img src="/api/rooms/${code}/qr.svg" alt="Cod QR cu linkul camerei" /></button></div><button class="invite">Trimite invitația</button><div class="arena"></div><p class="wait"></p><div class="bar"><button class="go"></button></div>`;
-    const arena = ctx.$(".arena"), mates = new Map();
-    ctx.on("click", ".mate", (b) => {
-      if (b.dataset.p !== me) return greet(ctx, b, b.char, "happy");
-      choosing = true;
-      note("");
-      route();
+    ctx.el.innerHTML = `${top("Camera", 'class="exit"', '<button class="chip">Regulile</button>')}<div class="code"><strong aria-label="Codul camerei ${[...code].join(" ")}">${code.slice(0, 3)}<br>${code.slice(3)}</strong><button class="qr" aria-label="Mărește codul QR"><img src="/api/rooms/${code}/qr.svg" alt="Cod QR cu linkul camerei" /></button></div><div class="invites"><button class="invite">${user ? "Trimite linkul" : "Trimite invitația"}</button>${user ? '<button class="call"></button>' : ""}</div><div class="menu" role="dialog" hidden></div><div class="arena"></div><p class="wait"></p><div class="bar"><button class="go"></button></div>`;
+    const arena = ctx.$(".arena"), mates = new Map(), letters = ctx.$(".code strong");
+    // Un cod cu litere late (W, M) nu are voie să împingă QR-ul în afara ecranului.
+    fitText(letters, Math.round(Math.min(ctx.el.clientHeight * 0.098, ctx.el.clientWidth * 0.174)), 30, () => ctx.el.clientWidth - ctx.$(".qr").offsetWidth);
+    const change = () => { choosing = true; note(""); route(); };
+
+    // Meniul acoperă doar codul camerei, ca personajele și reacțiile lor să rămână la vedere.
+    const menu = ctx.$(".menu");
+    let target = null, menuDrawn = null;
+    const closeMenu = () => {
+      if (!target) return;
+      mates.get(target)?.classList.remove("picked");
+      menu.hidden = true;
+      target = menuDrawn = null;
+    };
+    const drawMenu = () => {
+      const p = state.players.find((x) => x.id === target), b = mates.get(target);
+      if (!target) return;
+      if (!p || !b) return closeMenu();
+      const mine = p.id === me, known = user && p.user && p.user !== user.id, relation = known && social.relationTo(p.user), { char } = self();
+      const str = `<header><b>${mine ? "Tu" : esc(p.name)}</b>${mine ? `<button data-do="change">Schimbă personajul</button>` : ""}${known ? '<button data-do="person">Profil</button>' : ""}${known && relation === null ? '<button class="go2" data-do="add">Adaugă<span> prieten</span></button>' : known && relation === "incoming" ? '<button class="go2" data-do="accept">Acceptă cererea</button>' : ""}<button class="x" data-do="close" aria-label="Închide">${ICON.close}</button></header>${REACTIONS.map((name, r) => `<button class="mood" data-r="${r}">${pose(char, r)}<small>${name}</small></button>`).join("")}`;
+      if (menuDrawn !== str) menu.innerHTML = menuDrawn = str;
+      menu.setAttribute("aria-label", mine ? "Reacțiile tale" : p.name);
+      const a = ctx.el.getBoundingClientRect(), r = b.getBoundingClientRect();
+      menu.style.setProperty("--x", `${r.left + r.width / 2 - a.left}px`);
+    };
+    ctx.on("click", ".mate", (b, e) => {
+      if (b.dataset.p === me && e.target.closest("span")) return change();
+      const again = target === b.dataset.p;
+      closeMenu();
+      if (again) return;
+      target = b.dataset.p;
+      b.classList.add("picked");
+      menu.hidden = false;
+      drawMenu();
     });
+    ctx.el.addEventListener("click", (e) => { if (target && !e.target.closest(".menu,.mate")) closeMenu(); });
+    ctx.el.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+    ctx.on("click", "[data-do]", async (b) => {
+      const what = b.dataset.do, p = state.players.find((x) => x.id === target);
+      if (what === "change") return change();
+      if (what === "close") return closeMenu();
+      if (what === "person") return social.openPerson({ ...p, id: p.user });
+      b.disabled = true;
+      await social.act(p.user, what);
+      b.disabled = false;
+    });
+    ctx.on("click", ".mood", (b) => {
+      if (menu.classList.contains("rest")) return;
+      if (!net?.send({ t: "react", r: Number(b.dataset.r), to: target })) return note("Nu ești conectat. Încearcă din nou imediat.");
+      // Serverul primește cel mult o reacție la 0,9 s; butoanele se odihnesc la fel.
+      menu.classList.add("rest");
+      ctx.after(950, () => menu.classList.remove("rest"));
+    });
+    /** Reacția ajunge la toți deodată, de la server. Cel vizat și cel care reacționează se privesc. */
+    ctx.el.react = ({ id, r, to }) => {
+      const b = mates.get(id), other = mates.get(to);
+      if (!b) return;
+      const svg = react(ctx, $(".guy", b), b.char, r, "happy");
+      if (!other) return;
+      const a = b.getBoundingClientRect(), z = other.getBoundingClientRect(), dx = z.left - a.left, dy = z.top - a.top, d = Math.hypot(dx, dy) || 1, face = $(".guy", other);
+      glance(svg, dx / d, dy / d);
+      glance(face, -dx / d, -dy / d);
+      clearTimeout(other.free);
+      other.free = ctx.after(1800, () => glance($(".guy", other), 0, 0));
+    };
     // Alege numărul de coloane care lasă personajele cât mai mari în spațiul rămas.
     const fit = () => {
       const n = mates.size, w = arena.clientWidth - 20, h = arena.clientHeight - 8;
@@ -709,6 +773,7 @@ const screens = {
     ctx.cleanup(() => resized.disconnect());
     ctx.on("click", ".qr", (b) => b.classList.toggle("open"));
     ctx.on("click", ".invite", invite);
+    ctx.on("click", ".call", social.openCall);
     ctx.on("click", ".chip", () => { editing = true; route(); });
     ctx.on("click", ".go", () => send("start"));
     const update = () => {
@@ -739,8 +804,11 @@ const screens = {
       }
       fit();
       const enough = onlineCount() >= MIN_PLAYERS;
-      const line = `<b>${esc(Object.entries(OPTION).map(([k, o]) => o.text(settings[k])).join(", "))}</b>${enough ? `${n} jucători. Atinge-i ca să-i saluți.` : "Mai trebuie cel puțin un jucător."}`;
+      const line = `<b>${esc(Object.entries(OPTION).map(([k, o]) => o.text(settings[k])).join(", "))}</b>${enough ? `${n} jucători. Atinge un personaj ca să reacționezi.` : "Mai trebuie cel puțin un jucător."}`;
       if (ctx.line !== line) ctx.$(".wait").innerHTML = ctx.line = line;
+      const call = ctx.$(".call"), near = social.callable().length;
+      if (call) call.textContent = near ? `Cheamă prieteni: ${near}` : "Cheamă prieteni";
+      drawMenu();
       ctx.$(".chip").hidden = !isHost();
       ctx.$(".go").disabled = !isHost() || !enough;
       ctx.$(".go").textContent = isHost() ? "Start" : "Pornește gazda";
@@ -1136,9 +1204,9 @@ const screens = {
   },
 
   podium(ctx) {
-    const rank = state.standings, winners = rank.filter((p) => p.rank === 1), solo = winners.length === 1, order = [1, 0, 2].filter((i) => rank[i]);
-    ctx.el.innerHTML = `<div class="rays" aria-hidden="true" data-bleed></div><canvas class="conf" aria-hidden="true"></canvas><header class="ph"><h1>${solo ? nameOf(winners[0]) : "Egalitate"}</h1><p>${solo ? (winners[0].id === me ? "Ai câștigat" : "a câștigat") : `${esc(listNames(winners.map((p) => (p.id === me ? "Tu" : p.name)).sort((a, b) => (b === "Tu") - (a === "Tu"))))},`} cu ${winners[0].score} ${points(winners[0].score)}</p></header><div class="stand">${order.map((i) => rank[i]).map((p) => `<div class="pil k${p.rank - 1}" style="--t:${TINT[p.char]}">${p.rank === 1 ? CROWN : ""}${guy(p.char, p.rank === 1 ? "win" : "happy")}<div class="block"><b>${p.rank}</b><span>${solo && p.rank === 1 ? "" : nameOf(p)}</span><small>${p.score}</small></div></div>`).join("")}</div>
-      <ol class="fans">${rank.slice(3).map((p, i) => `<li style="--i:${i}">${guy(p.char, "happy")}<span>${p.rank}. ${nameOf(p)}</span><small>${p.score}</small></li>`).join("")}</ol><div class="bar split"><button class="again"></button><button class="exit2">Acasă</button></div>`;
+    const accounts = new Map(), rank = state.standings, winners = rank.filter((p) => p.rank === 1), solo = winners.length === 1, order = [1, 0, 2].filter((i) => rank[i]);
+    ctx.el.innerHTML = `<div class="rays" aria-hidden="true" data-bleed></div><canvas class="conf" aria-hidden="true"></canvas><header class="ph"><h1>${solo ? nameOf(winners[0]) : "Egalitate"}</h1><p>${solo ? (winners[0].id === me ? "Ai câștigat" : "a câștigat") : `${esc(listNames(winners.map((p) => (p.id === me ? "Tu" : p.name)).sort((a, b) => (b === "Tu") - (a === "Tu"))))},`} cu ${winners[0].score} ${points(winners[0].score)}</p></header><div class="stand">${order.map((i) => rank[i]).map((p) => `<div class="pil k${p.rank - 1}" data-p="${p.id}" style="--t:${TINT[p.char]}">${p.rank === 1 ? CROWN : ""}${guy(p.char, p.rank === 1 ? "win" : "happy")}<div class="block"><b>${p.rank}</b><span>${solo && p.rank === 1 ? "" : nameOf(p)}</span><small>${p.score}</small></div><div class="meet"></div></div>`).join("")}</div>
+      <ol class="fans">${rank.slice(3).map((p, i) => `<li data-p="${p.id}" style="--i:${i}">${guy(p.char, "happy")}<span>${p.rank}. ${nameOf(p)}</span><small>${p.score}</small><div class="meet"></div></li>`).join("")}</ol><div class="bar split"><button class="again"></button><button class="exit2">Acasă</button></div>`;
     fitText(ctx.$("h1"), Math.round(clamp(Math.min(ctx.el.clientWidth * 0.21, ctx.el.clientHeight * 0.11), 50, 88)), 30, () => ctx.$("h1").clientWidth);
     ctx.after(60, () => ctx.el.classList.add("in"));
     ctx.after(calm ? 0 : 2150, () => { shake(ctx.el, true); ctx.el.classList.add("boom"); });
@@ -1173,7 +1241,20 @@ const screens = {
     const update = () => {
       ctx.$(".again").disabled = !isHost();
       ctx.$(".again").textContent = isHost() ? "Revanșă" : "Aștept gazda";
+      for (const p of state.players) if (p.user) accounts.set(p.id, p.user); // rămân și după ce jucătorul iese
+      ctx.$$("[data-p]").forEach((el) => {
+        const id = accounts.get(el.dataset.p), { name } = rank.find((p) => p.id === el.dataset.p), meet = $(".meet", el);
+        const str = !user || !id || id === user.id ? "" : `<button class="tap" aria-label="Profil: ${esc(name)}"></button>${social.relationTo(id) === null ? `<button class="plus" aria-label="Adaugă prieten: ${esc(name)}">${ICON.plus}</button>` : ""}`;
+        if (meet.drawn !== str) meet.innerHTML = meet.drawn = str;
+      });
     };
+    ctx.on("click", ".meet button", async (b) => {
+      const p = rank.find((x) => x.id === b.closest("[data-p]").dataset.p), id = accounts.get(p.id);
+      if (b.classList.contains("tap")) return social.openPerson({ ...p, id });
+      b.disabled = true;
+      await social.act(id, "add");
+      b.disabled = false;
+    });
     update();
     return update;
   },

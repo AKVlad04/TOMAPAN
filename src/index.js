@@ -1,9 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
 import { renderSVG } from "uqr";
-import { accounts, userIdOf } from "./accounts.js";
+import { accounts, accountOf } from "./accounts.js";
 import { hashPassword, verifyPassword } from "./password.js";
+import { INVITE_MS, Social } from "./hub.js";
 import { saveGame } from "./history.js";
-import { command, conclude, createRoom, isExpired, join, nextWake, publicState, setOffline, tick } from "./game.js";
+import { active, byId, command, conclude, createRoom, isExpired, join, nextWake, publicState, setOffline, tick } from "./game.js";
+import { MAX_PLAYERS, REACTIONS } from "../public/shared/rules.js";
+
+export { Social };
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_SOCKETS = 30;
@@ -11,6 +15,7 @@ const MAX_MESSAGE = 4096;
 const SWEEP_MS = 30_000;
 const STALE_MS = 45_000; // clientul trimite „ping” la 10 s
 const GIVE_UP_MS = 7 * 24 * 3600_000; // cât încercăm să scriem o partidă în D1
+const REACT_MS = 900; // între două reacții ale aceluiași jucător
 
 // Coduri de închidere după care clientul nu mai încearcă reconectarea.
 const REFUSED = 4003;
@@ -29,14 +34,20 @@ export default {
       return new Response("Încearcă din nou.", { status: 503 });
     }
     if (/^\/api\/account(\/|$)/.test(url.pathname)) return accounts(request, env, url);
+    if (url.pathname === "/api/live") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response(null, { status: 426 });
+      const user = await accountOf(request, env, url);
+      if (!user) return new Response(null, { status: 401 });
+      return env.SOCIAL.getByName("all").fetch("https://social/", { headers: { Upgrade: "websocket", "X-User": user.id, "X-Invisible": String(user.invisible) } });
+    }
     const [, code, action] = url.pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\/(ws|qr\.svg)$/) || [];
     if (action === "ws") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response(null, { status: 426 });
       // Camera primește doar ID-ul contului, verificat aici; cookie-ul de sesiune nu ajunge la ea.
-      const headers = new Headers(request.headers), user = await userIdOf(request, env, url);
+      const headers = new Headers(request.headers), user = await accountOf(request, env, url);
       headers.delete("Cookie");
       headers.delete("X-User");
-      if (user) headers.set("X-User", user);
+      if (user) headers.set("X-User", user.id);
       return env.ROOMS.getByName(code).fetch(new Request(request, { headers }));
     }
     if (action === "qr.svg") {
@@ -107,6 +118,8 @@ export class Room extends DurableObject {
     }
 
     if (!id) return;
+    if (msg.t === "react") return this.react(ws, id, msg, now);
+    if (msg.t === "invite") return this.invite(ws, id, msg.user, now);
     const res = command(this.room, id, msg, now);
     if (msg.t === "leave") {
       ws.serializeAttachment({ at: now });
@@ -150,6 +163,60 @@ export class Room extends DurableObject {
     }
   }
 
+  /** Reacțiile din lobby trec direct la toți, fără să atingă starea camerei; cele prea dese se pierd. */
+  react(ws, id, { r, to }, now) {
+    const seat = ws.deserializeAttachment();
+    if (this.room.phase !== "lobby" || !byId(this.room, id) || !REACTIONS[r] || now - (seat.reacted ?? 0) < REACT_MS) return;
+    ws.serializeAttachment({ ...seat, reacted: now });
+    for (const other of this.ctx.getWebSockets()) if (other.deserializeAttachment().id) this.send(other, { t: "react", id, r, to: to !== id && byId(this.room, to)?.id });
+  }
+
+  /** Cheamă un prieten în lobby. Camera ține minte pe cine a chemat, ca aceeași invitație să nu plece de două ori. */
+  async invite(ws, id, user, now) {
+    const { room } = this, from = byId(room, id), answer = (state) => this.send(ws, { t: "invited", user, state });
+    if (!from?.user || !/^[0-9a-f-]{36}$/.test(user) || room.phase !== "lobby") return;
+    if (active(room).some((p) => p.user === user)) return answer("here");
+    if (active(room).length >= MAX_PLAYERS) return answer("full");
+    const invites = (room.invites ??= {}), old = invites[user];
+    if (old && now - old.at < INVITE_MS) return answer(old.no ? "declined" : "sent");
+    invites[user] = { by: id, at: now };
+    let state = "offline";
+    try {
+      state = await this.env.SOCIAL.getByName("all").invite({ id: from.user, name: from.name, char: from.char }, user,
+        { code: room.code, players: active(room).length, max: MAX_PLAYERS, settings: room.settings });
+    } catch (e) { console.error("Invitația nu a plecat:", e); }
+    if (state !== "sent") delete invites[user];
+    if (this.room) this.commit(false);
+    answer(state);
+  }
+
+  declined(user) {
+    const invite = this.room?.invites?.[user];
+    if (!invite || invite.no) return;
+    invite.no = true;
+    this.commit(false);
+    for (const ws of this.ctx.getWebSockets()) if (ws.deserializeAttachment().id === invite.by) this.send(ws, { t: "invited", user, state: "declined" });
+  }
+
+  /** De ce nu se mai poate intra, sau null. */
+  refusal() {
+    if (!this.room) return "Camera nu mai există.";
+    return active(this.room).length >= MAX_PLAYERS ? "Camera s-a umplut între timp." : null;
+  }
+
+  /** Spune hub-ului cine e în cameră și dacă se joacă, doar când se schimbă ceva și doar pentru conturi. */
+  report() {
+    const users = this.room ? [...new Set(active(this.room).filter((p) => p.user && p.offlineSince == null).map((p) => p.user))] : [];
+    const playing = Boolean(this.room) && !["lobby", "finished"].includes(this.room.phase), told = users.length ? `${playing} ${users}` : "";
+    if (told === (this.told ?? this.room?.told ?? "")) return;
+    this.told = told;
+    if (this.room) this.room.told = told;
+    this.env.SOCIAL.getByName("all").room(this.code ??= this.room.code, playing, users).catch((e) => {
+      console.error("Prezența nu a fost anunțată:", e);
+      this.told = false; // se reia la următoarea schimbare
+    });
+  }
+
   /** Marchează ca deconectați jucătorii fără nicio conexiune deschisă. */
   syncPresence(closing) {
     const open = this.ctx.getWebSockets().filter((ws) => ws !== closing && ws.readyState === WebSocket.OPEN);
@@ -163,6 +230,7 @@ export class Room extends DurableObject {
 
   commit(broadcast = true) {
     this.queueGames();
+    this.report();
     this.ctx.storage.put("room", this.room);
     this.saveGames();
     this.schedule();
@@ -241,7 +309,10 @@ export class Room extends DurableObject {
   }
 
   async destroy() {
+    this.code = this.room.code;
+    this.told ??= this.room.told;
     this.room = null;
+    this.report();
     for (const ws of this.ctx.getWebSockets()) ws.close(GONE, "Camera a expirat.");
     await this.ctx.storage.deleteAlarm();
     this.alarmAt = null;

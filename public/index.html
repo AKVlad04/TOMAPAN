@@ -14,7 +14,8 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main id="app"><p id="note" role="status"></p></main>
+    <main id="app"><p id="note" role="status"></p><div id="knock" role="alertdialog" aria-label="Invitație în joc" inert></div></main>
+    <dialog id="sheet" tabindex="-1"></dialog>
     <dialog id="ask" aria-labelledby="question">
       <p id="question"></p>
       <form method="dialog"><button value="no">Rămân</button><button id="confirm" value="yes"></button></form>

@@ -1,25 +1,26 @@
-// Conexiunea cu camera: reconectare automată și detectarea legăturilor moarte.
-const PING_MS = 10_000;
-const DEAD_MS = 25_000;
+// Conexiunile cu serverul (camera și prezența): reconectare automată și detectarea legăturilor moarte.
 const FATAL = [4001, 4003, 4004]; // înlocuit de altă filă, refuzat, cameră inexistentă
 
-export function connect({ code, token, name, look, onMessage, onOnline, onClosed }) {
+/** `hello`: primul mesaj trimis, dacă e nevoie de unul. `slowest`: pauza cea mai lungă dintre două încercări. */
+export function connect({ path, hello, ping = 10_000, slowest = 5000, onMessage, onOnline, onClosed }) {
   let ws, retry, heardAt;
   let attempts = 0;
   let done = false;
 
   function open() {
     clearTimeout(retry);
-    const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/rooms/${code}/ws`);
+    const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}${path}`);
     ws = socket;
     heardAt = Date.now();
-    socket.onopen = () => socket.send(JSON.stringify({ t: "join", token, name, look }));
+    let greeted = false;
+    if (hello) socket.onopen = () => socket.send(JSON.stringify(hello));
     socket.onmessage = (e) => {
       if (ws !== socket) return;
       heardAt = Date.now();
       if (e.data === "pong") return;
       const msg = JSON.parse(e.data);
-      if (msg.t === "welcome") {
+      if (!greeted) {
+        greeted = true;
         attempts = 0;
         onOnline(true);
       }
@@ -33,7 +34,7 @@ export function connect({ code, token, name, look, onMessage, onOnline, onClosed
         return onClosed(e.reason);
       }
       onOnline(false);
-      retry = setTimeout(open, Math.min(5000, 500 * 2 ** attempts++));
+      retry = setTimeout(open, Math.min(slowest, 500 * 2 ** attempts++));
     };
   }
 
@@ -48,9 +49,9 @@ export function connect({ code, token, name, look, onMessage, onOnline, onClosed
 
   const timer = setInterval(() => {
     if (!ws) return;
-    if (Date.now() - heardAt > DEAD_MS) reopen();
+    if (Date.now() - heardAt > ping * 2.5) reopen();
     else if (ws.readyState === WebSocket.OPEN) ws.send("ping");
-  }, PING_MS);
+  }, ping);
 
   // La revenirea în aplicație (telefon blocat, altă aplicație) verificăm imediat legătura.
   function wake() {

@@ -23,7 +23,8 @@ Pe calculator: `http://localhost:8787`. Pentru telefoane din aceeași rețea Wi-
 - `src/game.js` – starea camerei, rundele, contestațiile și votul, gazda
 - `src/index.js` – Worker și Durable Objects: `Room` (conexiuni, salvare, alarmă) și `Proposals` (răspunsurile acceptate prin vot, separat de camere; dicționarul nu se modifică singur)
 - `src/history.js` – fișa partidei și scrierea ei în D1, o singură dată, la final; `src/stats.js` – formulele statisticilor și istoricul; `migrations/` – tabelele D1
-- `public/` – interfața Arcade: `app.js` (ecranele și legătura cu camera), `reveal.js` (prezentarea animată a rezultatelor, calculată din ora serverului), `stats.js` (statistici și istoric), `ui.js` (tranziții, tastatură), `art.js` (logo, personaje, iconițe), `net.js` (reconectare)
+- `src/social.js` – prietenii, blocările și profilul public, în D1; `src/hub.js` – Durable Object-ul `Social`: prezența și invitațiile
+- `public/` – interfața Arcade: `app.js` (ecranele și legătura cu camera), `reveal.js` (prezentarea animată a rezultatelor, calculată din ora serverului), `stats.js` (statistici și istoric), `social.js` (prieteni, fișa jucătorului, invitații), `react.js` (reacțiile din lobby), `ui.js` (tranziții, tastatură), `art.js` (logo, personaje, iconițe), `net.js` (reconectare)
 - `design/m4/` – prototipurile vizuale, separate de joc
 - `data/dictionary.json` – dicționarul, folosit doar pe server (generat, nu se editează)
 - `data/dictionary.tsv` – același dicționar, cu sursa fiecărei entități; licențele sunt în `data/SOURCES.md`

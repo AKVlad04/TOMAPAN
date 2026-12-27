@@ -7,13 +7,15 @@
   "durable_objects": { "bindings": [
     { "name": "ROOMS", "class_name": "Room" },
     { "name": "PROPOSALS", "class_name": "Proposals" },
-    { "name": "GUARD", "class_name": "Guard" }
+    { "name": "GUARD", "class_name": "Guard" },
+    { "name": "SOCIAL", "class_name": "Social" }
   ] },
   // Fără database_id: local nu e nevoie, iar la prima publicare Wrangler creează baza și scrie aici ID-ul.
   "d1_databases": [{ "binding": "DB", "database_name": "tomapan", "migrations_dir": "migrations" }],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Room"] },
     { "tag": "v2", "new_sqlite_classes": ["Proposals"] },
-    { "tag": "v3", "new_sqlite_classes": ["Guard"] }
+    { "tag": "v3", "new_sqlite_classes": ["Guard"] },
+    { "tag": "v4", "new_sqlite_classes": ["Social"] }
   ]
 }

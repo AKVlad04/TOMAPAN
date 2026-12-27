@@ -1,6 +1,7 @@
 // Conturile opționale: creare, autentificare, sesiuni și profil, peste D1. Jocul merge și fără ele.
 import { PASSWORD, USERNAME, cleanName, isChar } from "../public/shared/rules.js";
 import { NOBODY } from "./password.js";
+import { readFriends, readPerson, readRecent, relate, searchUsers } from "./social.js";
 import { readGame, readGames, readStats } from "./stats.js";
 
 const SESSION_MS = 60 * 24 * 3600_000;
@@ -44,11 +45,11 @@ async function readSession(request, env, url) {
   return row && { ...row, token };
 }
 
-/** ID-ul permanent pentru o conexiune la o cameră. O problemă la conturi nu oprește jocul: intră ca invitat. */
-export async function userIdOf(request, env, url) {
+/** Contul din spatele unei conexiuni WebSocket. O problemă la conturi nu oprește jocul: intră ca invitat. */
+export async function accountOf(request, env, url) {
   if (request.headers.get("Origin") !== url.origin) return null;
   try {
-    return (await readSession(request, env, url))?.id ?? null;
+    return await readSession(request, env, url);
   } catch (e) {
     console.error("Sesiunea nu a putut fi citită:", e);
     return null;
@@ -77,7 +78,7 @@ async function limit(env, key, max, ms) {
 
 const profileOf = (u) => ({
   id: u.id, username: u.username, name: u.name, char: u.char, createdAt: u.created_at,
-  privacy: { visible: Boolean(u.profile_visible), searchable: Boolean(u.searchable) },
+  privacy: { visible: Boolean(u.profile_visible), searchable: Boolean(u.searchable), invisible: Boolean(u.invisible) },
 });
 
 function checkPassword(password, username) {
@@ -104,7 +105,7 @@ const actions = {
     if (taken) throw new Refusal(409, "Username-ul e deja luat.");
     const user = {
       id: crypto.randomUUID(), username, name: cleanName(body.name) || username, char: isChar(body.char) ? body.char : 0,
-      created_at: Date.now(), profile_visible: 1, searchable: 1,
+      created_at: Date.now(), profile_visible: 1, searchable: 1, invisible: 0,
     };
     const password = await env.GUARD.getByName(`user:${username.toLowerCase()}`).hash(body.password);
     const { token, insert } = await newSession(env, user.id);
@@ -152,11 +153,13 @@ const actions = {
       char: body.char === undefined ? session.char : body.char,
       profile_visible: Number(body.privacy?.visible ?? session.profile_visible),
       searchable: Number(body.privacy?.searchable ?? session.searchable),
+      invisible: Number(body.privacy?.invisible ?? session.invisible),
     };
     if (!next.name) throw new Refusal(400, "Numele nu poate fi gol.");
-    if (!isChar(next.char) || ![next.profile_visible, next.searchable].every((v) => v === 0 || v === 1)) throw new Refusal(400, "Date invalide.");
-    await env.DB.prepare("UPDATE users SET name = ?, char = ?, profile_visible = ?, searchable = ? WHERE id = ?")
-      .bind(next.name, next.char, next.profile_visible, next.searchable, session.id).run();
+    if (!isChar(next.char) || ![next.profile_visible, next.searchable, next.invisible].every((v) => v === 0 || v === 1)) throw new Refusal(400, "Date invalide.");
+    await env.DB.prepare("UPDATE users SET name = ?, char = ?, profile_visible = ?, searchable = ?, invisible = ? WHERE id = ?")
+      .bind(next.name, next.char, next.profile_visible, next.searchable, next.invisible, session.id).run();
+    if (body.privacy?.invisible !== undefined) await env.SOCIAL.getByName("all").hide(session.id, Boolean(next.invisible));
     return { user: profileOf(next) };
   },
 
@@ -174,6 +177,7 @@ const actions = {
       env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(session.id),
       insert,
     ]);
+    await env.SOCIAL.getByName("all").drop(session.id);
     return { user: profileOf(session), cookie: cookie(url, token, SESSION_MS) };
   },
 
@@ -188,8 +192,32 @@ const actions = {
     if (!game) throw new Refusal(404, "Partida nu există sau nu ai jucat-o din acest cont.");
     return game;
   },
+
+  "GET /api/account/friends": ({ session, env }) => readFriends(env.DB, session.id),
+
+  "GET /api/account/recent": async ({ session, env }) => ({ people: await readRecent(env.DB, session.id) }),
+
+  async "GET /api/account/search"({ session, env, url }) {
+    const text = (url.searchParams.get("q") ?? "").trim().replace(/^@/, "");
+    if (!USERNAME.test(text)) throw new Refusal(400, "Scrie cel puțin primele 3 caractere din username.");
+    await limit(env, `search:${session.id}`, 60, 15 * MINUTE);
+    return { people: await searchUsers(env.DB, session.id, text) };
+  },
+
+  "GET /api/account/people/:id": ({ session, env, url }) => readPerson(env.DB, session.id, url.pathname.split("/").at(-1)),
+
+  /** Prietenie și blocare: { act } din social.js. Doar cererile noi sunt limitate; blocarea merge oricând. */
+  async "POST /api/account/people/:id"({ body, session, env, url }) {
+    const other = url.pathname.split("/").at(-1);
+    if (body.act === "add") await limit(env, `add:${session.id}`, 30, 60 * MINUTE);
+    const after = await relate(env.DB, session.id, other, body.act, Date.now());
+    if (!after) throw new Refusal(400, "Date invalide.");
+    // Relația e deja salvată; dacă anunțul nu ajunge, listele se corectează la următoarea deschidere.
+    await env.SOCIAL.getByName("all").refresh(session.id, other).catch((e) => console.error("Prezența nu a fost actualizată:", e));
+    return { relation: after.relation };
+  },
 };
-const PRIVATE = ["PATCH /api/account", "POST /api/account/password", "GET /api/account/stats", "GET /api/account/games", "GET /api/account/games/:id"];
+const PUBLIC = ["GET /api/account", "POST /api/account/signup", "POST /api/account/login", "POST /api/account/logout"];
 
 const reply = (status, data, setCookie) => Response.json(data, {
   status, headers: { "Cache-Control": "no-store", ...(setCookie && { "Set-Cookie": setCookie }) },
@@ -210,7 +238,7 @@ export async function accounts(request, env, url) {
       if (!body || typeof body !== "object") throw new Refusal(400, "Date invalide.");
     }
     const session = await readSession(request, env, url);
-    if (!session && PRIVATE.includes(route)) throw new Refusal(401, "Sesiunea a expirat. Intră din nou în cont.");
+    if (!session && !PUBLIC.includes(route)) throw new Refusal(401, "Sesiunea a expirat. Intră din nou în cont.");
     const { cookie: setCookie, ...data } = await action({ body, session, env, url, address: addressOf(request) });
     return reply(200, data, setCookie);
   } catch (e) {

@@ -6,3 +6,6 @@ node_modules/
 # Optional local notes
 *.local
 .cache/
+
+# Planșe și prototipuri, doar pe calculatorul autorului
+design/

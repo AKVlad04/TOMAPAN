@@ -366,10 +366,10 @@ test("parola: hash cu salt diferit, verificare corectă, username inexistent", a
   assert.equal(await verifyPassword("", NOBODY), false);
 });
 
-test("contul rămâne în cameră, dar nu se publică", () => {
+test("contul rămâne în cameră; ceilalți primesc doar ID-ul lui, pentru profil", () => {
   const room = createRoom("ABCDEF", 0);
   join(room, token(1), "Vlad", 0, { char: 3 }, "id-permanent");
   join(room, token(2), "Invitat", 0);
   assert.deepEqual(room.players.map((p) => p.user), ["id-permanent", null]);
-  assert.ok(!JSON.stringify(publicState(room, 0)).includes("id-permanent"));
+  assert.deepEqual(publicState(room, 0).players.map((p) => p.user), ["id-permanent", null]);
 });

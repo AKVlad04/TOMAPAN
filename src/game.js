@@ -40,6 +40,7 @@ export function createRoom(code, now) {
     proposals: [], // acceptate prin vot, încă netrimise în stocarea permanentă
     game: null, // fișa partidei în curs, vezi history.js
     saves: [], // partide încheiate, încă nepreluate pentru scrierea în D1
+    invites: {}, // cont → { by, at, no }: prietenii chemați din lobby
     contests: [], // contestațiile rundei, în ordine: { cat, id, by, result }; prima fără result se votează acum
     ballots: {}, // jucător → vot, doar pentru contestația curentă; nu se publică
     ready: [],
@@ -55,11 +56,11 @@ export function createRoom(code, now) {
   };
 }
 
-const active = (room) => room.players.filter((p) => !p.left);
+export const active = (room) => room.players.filter((p) => !p.left);
 const online = (room) => active(room).filter((p) => p.offlineSince == null);
-const byId = (room, id) => active(room).find((p) => p.id === id);
+export const byId = (room, id) => active(room).find((p) => p.id === id);
 
-/** `token` e locul din această cameră; `user` e ID-ul permanent al contului, dacă există, și nu se publică celorlalți. */
+/** `token` e locul din această cameră; `user` e ID-ul permanent al contului, dacă există, ajunge la ceilalți doar ca să-i poată deschide profilul, cu regulile lui. */
 export function join(room, token, rawName, now, look, user = null) {
   const name = cleanName(rawName);
   if (!name) return { error: "Introdu un nume." };
@@ -459,6 +460,7 @@ export function publicState(room, now) {
     host: room.host,
     players: active(room).map((p) => ({
       id: p.id,
+      user: p.user,
       name: p.name,
       char: p.char,
       score: p.score,
