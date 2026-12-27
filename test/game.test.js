@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { REVEAL_MS, command, createRoom, join, leave, publicState, setOffline, tick } from "../src/game.js";
 import { pickLetter, scoreRound } from "../src/scoring.js";
 import { check } from "../src/validation.js";
-import { stopRule } from "../public/shared/rules.js";
+import { revealMs, stopRule } from "../public/shared/rules.js";
 
 const token = (n) => String(n).padStart(20, "x");
 const seven = (v) => Object.fromEntries(["tari", "orase", "munti", "ape", "plante", "animale", "nume"].map((c) => [c, v]));
@@ -132,6 +132,7 @@ test("comenzile rundei anterioare sunt ignorate", () => {
   const room = playing(2, { grace: 0 });
   tick(room, 80_000);
   tick(room, 90_000);
+  room.reveal = null;
   command(room, "p1", { t: "start", seq: 1 }, 91_000);
   command(room, "p1", { t: "start", seq: 1 }, 91_001);
   assert.equal(room.round, 2);
@@ -163,6 +164,7 @@ function scored(answers, settings = {}) {
   tick(room, 80_000);
   tick(room, 90_000);
   assert.equal(room.phase, "results");
+  room.reveal = null; // prezentarea are testul ei
   return room;
 }
 const scores = (room) => room.players.map((p) => p.score);
@@ -292,4 +294,63 @@ test("personaje distincte, păstrate la reconectare, revanșă și revenire", ()
   leave(room, "p1", 7);
   join(room, token(4), "J4", 8);
   assert.equal(new Set(Object.values(chars())).size, 10);
+});
+
+test("ordinea prezentării: ultima modificare reală a răspunsului, golii la urmă, fără efect la retrimitere", () => {
+  const room = playing(4, { grace: 0 });
+  const save = (id, tari, now, at, extra) => command(room, id, { t: "answers", seq: 1, answers: { tari }, at: at && { tari: at }, ...extra }, now);
+  room.letter = "M";
+  save("p1", "Mali", 12_000);
+  save("p2", "Malta", 13_000, 2800); // telefonul a înregistrat tasta cu 200 ms mai devreme
+  save("p3", "Mexic", 14_000);
+  save("p1", "Mexic", 15_000, 1); // nu poate fi înainte de salvarea precedentă
+  save("p3", " mexic ", 20_000, 9_900); // același răspuns: timpul rămâne
+  tick(room, 80_000);
+  for (const [id, v] of [["p1", "Mexic"], ["p2", "Malta"], ["p3", "Mexic"], ["p4", ""]]) save(id, v, 80_100, undefined, { final: true });
+  assert.deepEqual(room.results.order.tari, ["p1", "p2", "p3", "p4"]);
+  assert.deepEqual(room.results.order.tari.map((id) => room.results.cells.tari[id].ms), [2000, 2800, 4000, null]);
+});
+
+test("prezentarea: pe rând, la decizia gazdei, contestații doar după categoria completă și fără vot în curs", () => {
+  const room = playing(3, { grace: 0 });
+  room.letter = "M";
+  ["Mexic", "Mzzzx", ""].forEach((tari, i) => command(room, `p${i + 1}`, { t: "answers", seq: 1, answers: { tari } }, 11_000));
+  tick(room, 80_000);
+  tick(room, 90_000);
+  const { at } = room.reveal, end = at + revealMs(3);
+  const next = (id, i, now) => command(room, id, { t: "next", seq: 1, i }, now);
+  const contest = (cat, answer, now) => command(room, "p1", { t: "contest", seq: 1, cat, id: answer }, now);
+  const id = room.results.cells.tari.p2.id;
+  next("p1", 0, end - 1);
+  assert.ok(contest("tari", id, end - 1).error);
+  assert.ok(next("p2", 0, end).error); // doar gazda
+  for (const t of ["ready", "start", "end"]) command(room, "p1", { t, seq: 1 }, end);
+  assert.deepEqual([room.phase, room.ready, room.reveal.i, room.contests], ["results", [], 0, []]);
+  contest("tari", id, end);
+  assert.ok(next("p1", 0, end + 1).error);
+  command(room, "p1", { t: "vote", seq: 1, n: 0, accept: true }, end + 2);
+  command(room, "p3", { t: "vote", seq: 1, n: 0, accept: true }, end + 3);
+  assert.equal(room.results.cells.tari.p2.points, 10);
+  next("p1", 0, end + 10);
+  next("p1", 0, end + 11); // apăsare dublă
+  assert.equal(publicState(room, end + 12).reveal.i, 1);
+  for (let i = 1; i < 7; i++) next("p1", i, room.reveal.at + revealMs(3));
+  assert.equal(room.reveal, null);
+  command(room, "p1", { t: "ready", seq: 1 }, end + 200_000);
+  assert.deepEqual(room.ready, ["p1"]);
+});
+
+test("personajul preferat se respectă dacă e liber; în lobby se poate schimba cu unul neocupat", () => {
+  const room = createRoom("ABCDEF", 0);
+  join(room, token(1), "A", 0, { char: 7 });
+  join(room, token(2), "B", 0, { char: 7 });
+  join(room, token(3), "C", 0, { char: "<b>" });
+  const chars = () => room.players.map((p) => p.char);
+  assert.deepEqual(chars(), [7, 0, 1]);
+  const look = (char) => command(room, "p2", { t: "look", seq: 0, look: { char } }, 1);
+  assert.ok(look(7).error);
+  for (const bad of [-1, 10, 1.5, "3"]) look(bad);
+  assert.deepEqual(chars(), [7, 0, 1]);
+  look(4);
+  assert.deepEqual(chars(), [7, 4, 1]);
 });

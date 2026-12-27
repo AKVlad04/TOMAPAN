@@ -1,13 +1,14 @@
-import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NAME, MIN_PLAYERS, SETTINGS, countFilled, stopRule } from "./shared/rules.js";
+import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS, REVEAL, SETTINGS, countFilled, revealMs, stopRule } from "./shared/rules.js";
 import { connect } from "./net.js";
 import { CROWN, ICON, TINT, guy, logo } from "./art.js";
 import { $, app, calm, clamp, count, esc, fitText, html, mount, replay, screen, shake, sync } from "./ui.js";
+import { drawReveal, fontsReady, table } from "./reveal.js";
 
 let net = null;
 let me = null;
 let state = null;
-let clockOffset = 0; // ora serverului − ora telefonului
-let draft = { seq: 0, answers: {} };
+let clockOffset = -Infinity; // ora serverului − ora telefonului
+let draft = { seq: 0, answers: {}, at: {} }; // at: când s-a schimbat ultima dată fiecare răspuns, în ms de la începutul rundei
 let finalSentFor = -1;
 let saveTimer = null;
 
@@ -18,7 +19,9 @@ let creating = false;
 let rules = Object.fromEntries(Object.entries(SETTINGS).map(([k, s]) => [k, s.default]));
 let newRoom = false; // camera tocmai creată primește regulile alese la primul mesaj
 let editing = false; // gazda schimbă regulile din lobby
-let after = "results"; // în pauza dintre runde: results sau standings
+let choosing = false; // jucătorul își schimbă personajul din lobby
+let after = "standings"; // după prezentare: standings sau results
+let seen = {}; // punctele văzute deja pe ecran la fiecare categorie, ca o corecție prin vot să pornească de la ele
 let page = 0; // pagina de rezultate deschisă
 let drawnSeq = -1; // runda a cărei extragere s-a încheiat pe acest telefon
 let stoppedAt = 0;
@@ -58,6 +61,10 @@ function getToken() {
 }
 const token = getToken();
 let myName = store("tomapan_name") || "";
+/** Înfățișarea aleasă pe acest telefon; se trimite întreagă la intrare. Personalizarea din M6 adaugă câmpuri aici. */
+let look = {};
+try { look = JSON.parse(store("tomapan_look")) ?? {}; } catch { /* valoare stricată: alegem din nou */ }
+const setLook = (change) => { look = { ...look, ...change }; store("tomapan_look", JSON.stringify(look)); };
 
 // ---------- anunțuri și întrebări ----------
 
@@ -109,10 +116,11 @@ function begin(next) {
 function reset() {
   net?.close();
   net = me = state = null;
-  draft = { seq: 0, answers: {} };
+  draft = { seq: 0, answers: {}, at: {} };
+  seen = {};
   finalSentFor = drawnSeq = -1;
-  newRoom = editing = lost = false;
-  after = "results";
+  newRoom = editing = choosing = lost = false;
+  after = "standings";
   page = 0;
   clearTimeout(saveTimer);
   saveTimer = null;
@@ -135,7 +143,7 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    code, token, name: myName,
+    code, token, name: myName, look,
     onMessage,
     onOnline: (ok) => { lost = !ok && Boolean(state); showNote(); },
     onClosed: (reason) => {
@@ -174,17 +182,20 @@ function onMessage(msg) {
   if (msg.t === "welcome") {
     me = msg.id;
     finalSentFor = -1;
+    clockOffset = -Infinity;
     // Aceeași rundă: ce e pe ecran e mai nou decât ce a apucat să ajungă la server.
     if (draft.seq === msg.seq) sendAnswers();
-    else draft = { seq: msg.seq, answers: msg.answers };
+    else draft = { seq: msg.seq, answers: msg.answers, at: {} };
     return;
   }
   if (msg.t !== "state") return;
   const before = state;
   state = msg;
-  clockOffset = msg.now - Date.now();
-  if (draft.seq !== msg.seq) draft = { seq: msg.seq, answers: {} };
-  if (before?.seq !== msg.seq) { after = "results"; page = 0; }
+  // Mesajul care a călătorit cel mai puțin dă ora cea mai exactă; așa nici animațiile nu tresar la fiecare mesaj.
+  clockOffset = Math.max(clockOffset, msg.now - Date.now());
+  if (draft.seq !== msg.seq) draft = { seq: msg.seq, answers: {}, at: {} };
+  if (before?.seq !== msg.seq) { after = "standings"; page = 0; seen = {}; }
+  if (!before && msg.phase === "lobby" && look.char != null && self().char !== look.char) note("Personajul tău e deja luat. Atinge-l pe cel primit ca să alegi altul.");
   if (before && before.phase !== msg.phase) note("");
   if (before && before.host !== me && msg.host === me) note("Acum ești gazda camerei.");
   store("tomapan_room", msg.code);
@@ -200,7 +211,7 @@ function onMessage(msg) {
 function sendAnswers(extra) {
   clearTimeout(saveTimer);
   saveTimer = null;
-  return net?.send({ t: "answers", seq: draft.seq, answers: draft.answers, ...extra });
+  return net?.send({ t: "answers", seq: draft.seq, answers: draft.answers, at: draft.at, ...extra });
 }
 
 const send = (t, extra) => {
@@ -229,9 +240,9 @@ function route() {
   const now = screen();
   if (phase === "lobby") {
     editing &&= isHost();
-    return editing ? open("create", "room") : open("lobby");
+    return editing ? open("create", "room") : choosing ? open("name", "room") : open("lobby");
   }
-  editing = false;
+  editing = choosing = false;
   if (phase === "starting" || (phase === "playing" && drawnSeq !== seq && state.startedAt > serverNow())) return open("draw", seq);
   if (isPlaying() || phase === "collecting") return open("round", seq, now?.name === "draw");
   if (phase === "finished") return open("podium", seq);
@@ -240,6 +251,7 @@ function route() {
   if (now?.name === "round" && slam > 0) return void setTimeout(() => state && route(), slam);
   if (now?.name === "vote" && !now.done) return now.update();
   if (state.vote) return open("vote", `${seq}:${state.vote.n}`);
+  if (state.reveal) return open("reveal", seq);
   open(after, seq);
 }
 
@@ -248,12 +260,26 @@ function route() {
 const top = (title, back, extra = "") => `<header class="top"><button ${back} aria-label="Înapoi">${ICON.back}</button><h1>${title}</h1>${extra}</header>`;
 const EXIT = `<button class="exit" type="button" aria-label="Ieși din cameră">${ICON.exit}</button>`;
 
-function greet(ctx, button, rest) {
-  replay(button, "jump");
-  const svg = $(".guy", button);
-  mood(svg, "shout");
-  ctx.after(680, () => mood(svg, rest));
+/** Fiecare personaj are gestul lui; atins din nou, trece la următorul. */
+const GESTURES = [
+  { mood: "shout", ms: 620, frames: [{ transform: "none" }, { transform: "scale(1.12,.84)", offset: 0.15 }, { transform: "translateY(-42%) scale(.94,1.1)", offset: 0.45 }, { transform: "scale(1.1,.88)", offset: 0.78 }, { transform: "none" }] },
+  { mood: "win", ms: 760, frames: [{ transform: "none" }, { transform: "scale(1.1,.86)", offset: 0.15 }, { transform: "translateY(-30%) rotate(180deg)", offset: 0.5 }, { transform: "translateY(0) rotate(360deg) scale(1.08,.9)", offset: 0.85 }, { transform: "rotate(360deg)" }] },
+  { mood: "worry", ms: 700, frames: [0, -13, 12, -9, 7, -3, 0].map((r) => ({ transform: `rotate(${r}deg)` })) },
+  { mood: "happy", ms: 720, frames: [{ transform: "none" }, { transform: "scale(1.22,.5)", offset: 0.3 }, { transform: "scale(1.2,.54)", offset: 0.55 }, { transform: "scale(.88,1.18)", offset: 0.75 }, { transform: "none" }] },
+  { mood: "shout", ms: 700, frames: [{ transform: "none" }, { transform: "scaleX(-1)", offset: 0.35 }, { transform: "scaleX(-1) translateY(-8%)", offset: 0.6 }, { transform: "none" }] },
+  { mood: "win", ms: 860, frames: [0, -22, 0, -15, 0, -7, 0].map((y, i) => ({ transform: `translateY(${y}%) rotate(${i % 4 === 1 ? -7 : i % 4 === 3 ? 7 : 0}deg)` })) },
+];
+function greet(ctx, button, char, rest) {
+  button.taps = (button.taps ?? -1) + 1;
+  const { frames, ms, mood: face } = GESTURES[(char + button.taps) % GESTURES.length], svg = $(".guy", button);
+  svg.style.transformOrigin = "50% 100%";
+  if (!calm) svg.animate(frames, { duration: ms, easing: "cubic-bezier(.3,0,.3,1)" });
+  mood(svg, face);
+  clearTimeout(button.calmDown);
+  button.calmDown = ctx.after(ms + 250, () => mood(svg, rest));
 }
+/** Privirea personajului, în procente din cât se pot mișca pupilele. */
+function glance(svg, x, y) { svg.style.setProperty("--lx", `${x * 4}px`); svg.style.setProperty("--ly", `${y * 4}px`); }
 
 const OPTION = {
   rounds: { name: "Runde", big: (v) => v || "∞", text: (v) => (v ? `${v} runde` : "runde nelimitate") },
@@ -281,10 +307,33 @@ const screens = {
   home(ctx) {
     const crowd = [5, 7, 3, 8, 6, 1, 4, 9, 0, 2];
     ctx.el.innerHTML = `<button class="about" type="button">Despre joc</button><button class="meBtn nameBtn" aria-label="Schimbă numele">${ICON.me}<span>${esc(myName) || "Numele tău"}</span></button>${logo()}<div class="belt" aria-hidden="true"><div>${[0, 1].map(() => CATEGORIES.map((c) => `<span>${ICON[c.id]}${c.label}</span>`).join("")).join("")}</div></div>
-      <div class="crowd" aria-hidden="true">${crowd.map((c, i) => `<button tabindex="-1" style="--i:${i}">${guy(c, i % 3 ? "happy" : "calm")}</button>`).join("")}</div><div class="bar split"><button class="new">Creează cameră</button><button data-view="join">Intră</button></div>`;
+      <div class="crowd" aria-hidden="true">${crowd.map((c, i) => `<button tabindex="-1" data-c="${c}" style="--i:${i}">${guy(c, i % 3 ? "happy" : "calm")}</button>`).join("")}</div><div class="bar split"><button class="new">Creează cameră</button><button data-view="join">Intră</button></div>`;
     ctx.on("click", ".nameBtn", () => { intent = null; show("name"); });
     ctx.on("click", ".new", () => begin({ create: true }));
-    ctx.on("click", ".crowd button", (b) => greet(ctx, b, "win"));
+    const mates = ctx.$$(".crowd button"), rest = (b) => (mates.indexOf(b) % 3 ? "happy" : "calm");
+    const free = (b) => { const svg = $(".guy", b); svg.style.removeProperty("--lx"); svg.style.removeProperty("--ly"); };
+    ctx.on("click", ".crowd button", (b) => {
+      greet(ctx, b, Number(b.dataset.c), rest(b));
+      // Ceilalți se uită la cel atins, iar vecinii tresar.
+      const a = b.getBoundingClientRect();
+      for (const m of mates) {
+        if (m === b) continue;
+        const r = m.getBoundingClientRect(), dx = a.left - r.left, dy = a.top - r.top, d = Math.hypot(dx, dy) || 1;
+        glance($(".guy", m), dx / d, dy / d);
+        clearTimeout(m.free);
+        m.free = ctx.after(1100, () => free(m));
+        if (d < a.width * 1.25 && !calm) $(".guy", m).animate([{ transform: "none" }, { transform: `translateX(${-7 * Math.sign(dx)}%) rotate(${-5 * Math.sign(dx)}deg)` }, { transform: "none" }], { duration: 420, delay: 90, easing: "ease-out" });
+      }
+    });
+    // Din când în când, un singur personaj face ceva mic: privește în altă parte, clipește fericit sau saltă.
+    const idle = () => ctx.after(1500 + Math.random() * 1700, () => {
+      const b = mates[Math.floor(Math.random() * mates.length)], svg = $(".guy", b), what = Math.floor(Math.random() * 3);
+      if (what === 0) { glance(svg, Math.random() < 0.5 ? -1 : 1, Math.random() - 0.5); clearTimeout(b.free); b.free = ctx.after(1000, () => free(b)); }
+      else if (what === 1) { mood(svg, "win"); clearTimeout(b.calmDown); b.calmDown = ctx.after(900, () => mood(svg, rest(b))); }
+      else svg.animate([{ transform: "none" }, { transform: "scale(1.04,.95)" }, { transform: "translateY(-9%)" }, { transform: "none" }], { duration: 520, easing: "ease-in-out" });
+      idle();
+    });
+    if (!calm) idle();
     const look = (e) => {
       const a = app.getBoundingClientRect();
       ctx.el.style.setProperty("--lx", `${clamp(((e.clientX - a.left) / a.width - 0.5) * 9, -4, 4)}px`);
@@ -294,21 +343,58 @@ const screens = {
     ctx.el.addEventListener("pointerdown", look);
   },
 
+  /** Numele și personajul înainte de cameră; din lobby, doar personajul, cu cele ocupate marcate. */
   name(ctx) {
-    const next = intent?.code ? `Intră în ${esc(intent.code)}` : intent?.create ? "Continuă" : "Salvează";
-    ctx.el.innerHTML = `${top("Numele tău", 'data-view="home"')}<form><label for="name">Așa te văd ceilalți jucători</label><input id="name" maxlength="${MAX_NAME}" value="${esc(myName)}" placeholder="Scrie-l aici" autocomplete="nickname" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" /><div class="watchers" aria-hidden="true">${[8, 4, 1, 3, 7].map((c) => `<span>${guy(c, "happy")}</span>`).join("")}</div><div class="bar"><button>${next}</button></div></form>`;
-    const input = ctx.$("input"), button = ctx.$(".bar button");
-    const check = () => { button.disabled = !input.value.trim(); };
-    ctx.on("input", "input", check);
+    const live = Boolean(state), next = live ? "Gata" : intent?.code ? `Intră în ${esc(intent.code)}` : intent?.create ? "Continuă" : "Salvează";
+    let char = live ? self().char : look.char ?? Math.floor(Math.random() * MAX_PLAYERS);
+    ctx.el.innerHTML = `${top(live ? "Personajul tău" : "Jucătorul tău", live ? 'class="done" type="button"' : 'data-view="home"')}<form>${live ? "" : `<label class="sr" for="name">Numele pe care îl văd ceilalți</label><input id="name" maxlength="${MAX_NAME}" value="${esc(myName)}" placeholder="Numele tău" autocomplete="nickname" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" />`}<button class="hero" type="button" aria-label="Salută personajul"></button><div class="cast" role="radiogroup" aria-label="Personajul tău">${TINT.map((tint, c) => `<button type="button" role="radio" data-c="${c}" style="--t:${tint}" aria-label="Personajul ${c + 1}">${guy(c, "happy")}<small>luat</small></button>`).join("")}</div><div class="bar"><button>${next}</button></div></form>`;
+    const input = ctx.$("input"), button = ctx.$(".bar button"), hero = ctx.$(".hero"), cast = ctx.$$(".cast button");
+    let drawn = -1;
+    const check = () => { button.disabled = Boolean(input) && !input.value.trim(); };
+    const paint = () => {
+      if (live) char = self()?.char ?? char;
+      cast.forEach((b, c) => {
+        b.setAttribute("aria-checked", c === char);
+        b.disabled = live && state.players.some((p) => p.id !== me && p.char === c);
+      });
+      if (drawn === char) return;
+      const from = Math.sign(char - drawn);
+      hero.innerHTML = guy(char, "happy");
+      hero.style.setProperty("--t", TINT[char]);
+      if (drawn >= 0 && !calm) hero.firstElementChild.animate([{ transform: `translateX(${from * 60}%) scale(.8)`, opacity: 0 }, { transform: "translateX(-4%) scale(1.04,.97)", opacity: 1, offset: 0.65 }, { transform: "none" }], { duration: 320, easing: "ease-out" });
+      drawn = char;
+    };
+    ctx.on("click", ".hero", () => greet(ctx, hero, char, "happy"));
+    ctx.on("click", ".cast button", (b) => {
+      const c = Number(b.dataset.c);
+      if (c === char) return greet(ctx, hero, char, "happy");
+      setLook({ char: c });
+      if (live) return send("look", { look });
+      char = c;
+      paint();
+      mood($(".guy", hero), "win");
+      ctx.after(700, () => mood($(".guy", hero), "happy"));
+    });
+    // Personajul urmărește degetul și, cât scrii, se uită la nume.
+    ctx.el.addEventListener("pointermove", (e) => {
+      const a = hero.getBoundingClientRect();
+      glance(hero, clamp((e.clientX - a.left - a.width / 2) / a.width, -1, 1), clamp((e.clientY - a.top - a.height / 2) / a.height, -1, 1));
+    });
+    const done = () => { choosing = false; route(); };
+    ctx.on("click", ".done", done);
+    ctx.on("input", "input", () => { check(); glance(hero, clamp(input.value.length / 8 - 1, -1, 1), -1); });
     check();
+    paint();
     ctx.on("submit", "form", (_, e) => {
       e.preventDefault();
+      if (live) return done();
       const name = input.value.replace(/\s+/g, " ").trim();
       if (!name) return;
       myName = store("tomapan_name", name);
+      setLook({ char });
       if (intent) begin(intent); else show("home");
     });
-    if (!myName) input.focus({ preventScroll: true });
+    return paint;
   },
 
   join(ctx) {
@@ -369,32 +455,54 @@ const screens = {
     const { code } = state;
     ctx.el.innerHTML = `${top("Camera", 'class="exit"', '<button class="chip">Regulile</button>')}<div class="code"><strong aria-label="Codul camerei ${[...code].join(" ")}">${code.slice(0, 3)}<br>${code.slice(3)}</strong><button class="qr" aria-label="Mărește codul QR"><img src="/api/rooms/${code}/qr.svg" alt="Cod QR cu linkul camerei" /></button></div><button class="invite">Trimite invitația</button><div class="arena"></div><p class="wait"></p><div class="bar"><button class="go"></button></div>`;
     const arena = ctx.$(".arena"), mates = new Map();
-    ctx.on("click", ".mate", (b) => greet(ctx, b, "happy"));
+    ctx.on("click", ".mate", (b) => {
+      if (b.dataset.p !== me) return greet(ctx, b, b.char, "happy");
+      choosing = true;
+      route();
+    });
+    // Alege numărul de coloane care lasă personajele cât mai mari în spațiul rămas.
+    const fit = () => {
+      const n = mates.size, w = arena.clientWidth - 20, h = arena.clientHeight - 8;
+      let best = 0;
+      for (let cols = 1; cols <= Math.min(n, 5); cols++) best = Math.max(best, Math.min(w / cols - 10, (h - 42 * Math.ceil(n / cols)) / (Math.ceil(n / cols) + 0.17)));
+      arena.style.setProperty("--w", `${Math.floor(clamp(best, 40, 168))}px`);
+    };
+    const resized = new ResizeObserver(fit);
+    resized.observe(arena);
+    ctx.cleanup(() => resized.disconnect());
     ctx.on("click", ".qr", (b) => b.classList.toggle("open"));
     ctx.on("click", ".invite", invite);
     ctx.on("click", ".chip", () => { editing = true; route(); });
     ctx.on("click", ".go", () => send("start"));
     const update = () => {
       const { players, settings } = state, n = players.length;
-      for (const [id, b] of mates) if (!players.some((p) => p.id === id && p.char === b.char)) { b.remove(); mates.delete(id); }
+      for (const [id, b] of mates) {
+        const p = players.find((x) => x.id === id);
+        if (p && p.char !== b.char) { $(".guy", b).outerHTML = guy(b.char = p.char, "happy"); continue; }
+        if (p) continue;
+        mates.delete(id);
+        b.disabled = true;
+        if (calm) b.remove();
+        else b.animate([{ transform: "none", opacity: 1 }, { transform: "scale(.6)", opacity: 0 }], { duration: 220, easing: "ease-in" }).onfinish = () => b.remove();
+      }
       for (const p of players) {
         let b = mates.get(p.id);
         if (!b) {
-          b = html(`<button class="mate">${guy(p.char, "happy")}<span></span></button>`);
+          b = html(`<button class="mate${p.id === me ? " me" : ""}" data-p="${p.id}">${guy(p.char, "happy")}<span>${p.id === me ? `${ICON.back}Tu${ICON.next}` : ""}</span></button>`);
           b.char = p.char;
           arena.append(b);
           mates.set(p.id, b);
         }
-        $("span", b).textContent = p.id === me ? "Tu" : p.name;
+        if (p.id !== me) $("span", b).textContent = p.name;
         b.classList.toggle("off", !p.online);
-        b.setAttribute("aria-label", `${p.name}${p.id === state.host ? ", gazda" : ""}${p.online ? "" : ", deconectat"}`);
+        b.setAttribute("aria-label", `${p.id === me ? "Schimbă-ți personajul, " : ""}${p.name}${p.id === state.host ? ", gazda" : ""}${p.online ? "" : ", deconectat"}`);
         const crown = $(".crown", b);
         if (p.id !== state.host) crown?.remove();
         else if (!crown) b.prepend(html(CROWN));
       }
-      arena.dataset.n = n > 6 ? "many" : n > 4 ? "mid" : "few";
+      fit();
       const enough = onlineCount() >= MIN_PLAYERS;
-      const line = `<b>${esc(Object.entries(OPTION).map(([k, o]) => o.text(settings[k])).join(", "))}</b>${enough ? `${n} jucători. Atinge un personaj ca să-l saluți.` : "Mai trebuie cel puțin un jucător."}`;
+      const line = `<b>${esc(Object.entries(OPTION).map(([k, o]) => o.text(settings[k])).join(", "))}</b>${enough ? `${n} jucători. Atinge-i ca să-i saluți.` : "Mai trebuie cel puțin un jucător."}`;
       if (ctx.line !== line) ctx.$(".wait").innerHTML = ctx.line = line;
       ctx.$(".chip").hidden = !isHost();
       ctx.$(".go").disabled = !isHost() || !enough;
@@ -451,6 +559,7 @@ const screens = {
     inputs.forEach(mark);
     ctx.on("input", "input", (i) => {
       draft.answers[i.name] = i.value;
+      draft.at[i.name] = Math.round(serverNow() - state.startedAt);
       mark(i);
       saveTimer ??= setTimeout(sendAnswers, 400);
     });
@@ -466,7 +575,7 @@ const screens = {
       if (!canStop()) return shake(stop);
       clearTimeout(saveTimer);
       saveTimer = null;
-      send("stop", { answers: draft.answers });
+      send("stop", { answers: draft.answers, at: draft.at });
     });
 
     const rule = () => stopRule(serverNow() - state.startedAt, state.settings.seconds, categories.length);
@@ -533,6 +642,106 @@ const screens = {
         d.style.setProperty("--k", k / categories.length);
         mood($(".guy", d), k === categories.length ? "win" : last ? "worry" : k && k === max ? "happy" : "calm");
       });
+    });
+    return update;
+  },
+
+  /** O categorie odată. Cadrul se calculează din ora serverului, deci mesajele și refreshul nu repornesc nimic. */
+  reveal(ctx) {
+    const { seq, categories, letter } = state, n = state.results.players.length, mine = state.results.players.some((p) => p.id === me);
+    ctx.el.innerHTML = `<canvas aria-hidden="true"></canvas>${EXIT}<p class="sr" role="status"></p><ul class="picks"></ul><div class="bar"><button class="next"></button></div>`;
+    const canvas = ctx.$("canvas"), g = canvas.getContext("2d"), list = ctx.$(".picks"), bar = ctx.$(".bar"), next = ctx.$(".next"), said = ctx.$("[role=status]");
+    let scale = 1, inset = 0, H = 758, dpr = 1, dirty = true, done = false, shown = -1, bump = null, now, last;
+
+    const view = (i) => {
+      const cat = categories[i], cells = state.results.cells[cat];
+      return {
+        i, cat, letter, count: categories.length, me, round: roundOf(), title: catOf(cat).label.toUpperCase(), next: categories[i + 1] && catOf(categories[i + 1]).label.toUpperCase(),
+        hint: mine ? "Atinge un răspuns ca să-l contești" : "",
+        rows: state.results.order[cat].map((id) => {
+          const c = cells[id], p = state.results.players.find((x) => x.id === id);
+          return { id, char: p.char, name: p.name, answer: written(c), key: c.id, ms: c.ms, pts: c.points, status: c.status, voted: c.voted };
+        }),
+      };
+    };
+    const size = () => {
+      const w = ctx.el.clientWidth;
+      scale = w / 390;
+      inset = parseFloat(getComputedStyle(ctx.el).paddingTop);
+      bar.style.setProperty("--foot", `${70 * scale}px`);
+      H = (ctx.el.clientHeight - inset - (bar.offsetHeight - 70 * scale)) / scale;
+      dpr = Math.min(2.5, devicePixelRatio);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(ctx.el.clientHeight * dpr);
+      const { top: y, row } = table(H, n);
+      list.style.top = `${inset + y * scale}px`;
+      list.style.setProperty("--row", `${row * scale}px`);
+      dirty = true;
+    };
+    const resized = new ResizeObserver(size);
+    resized.observe(ctx.el);
+    ctx.cleanup(() => resized.disconnect());
+    fontsReady.then(() => { dirty = true; });
+
+    const finished = () => serverNow() >= state.reveal.at + revealMs(n);
+    const pick = (cat) => (r) => {
+      const c = state.results.cells[cat][r.id], contest = state.contests.find((x) => x.cat === cat && x.id === c.id);
+      const text = `${verdict(c)}${c.points ? `, ${WHY[c.points]}` : ""}`, label = `${r.name}: ${r.answer || "fără răspuns"}, ${r.pts} ${points(r.pts)}. ${text}`;
+      if (c.status === "empty") return `<li><span class="sr">${esc(label)}</span></li>`;
+      const side = contest ? `<i>${contest.result ? `${contest.result.yes} la ${contest.result.no}` : "La rând"}</i>` : mine ? `<button class="contest" data-cat="${cat}" data-id="${esc(c.id)}">${c.points ? "Contestă" : "La vot"}</button>` : "";
+      return `<li><button class="pick" aria-expanded="false" aria-label="${esc(label)}"></button><div class="more"><span>${esc(text)}</span>${side}</div></li>`;
+    };
+    /** Ce se vede doar după ce categoria e completă: rândurile de atins și butonul gazdei. */
+    const settle = () => {
+      const { i } = state.reveal, cat = categories[i];
+      done = finished();
+      ctx.el.classList.toggle("done", done);
+      ctx.el.classList.toggle("lead", done && isHost());
+      next.disabled = !done || !isHost() || Boolean(state.vote);
+      next.textContent = i + 1 < categories.length ? "Categoria următoare" : "Vezi clasamentul";
+      if (!done) return list.replaceChildren();
+      sync(list, now.rows.map(pick(cat)));
+      const key = `${seq}:${cat}`, pts = Object.fromEntries(now.rows.map((r) => [r.id, r.pts]));
+      if (seen[key] && now.rows.some((r) => seen[key][r.id] !== r.pts)) bump = { from: seen[key], start: performance.now() + 300 };
+      seen[key] = pts;
+    };
+    const update = () => {
+      if (!state.reveal) return;
+      const { i } = state.reveal;
+      now = view(i);
+      last = i ? view(i - 1) : null;
+      if (shown !== i) { shown = i; bump = null; said.textContent = `${catOf(categories[i]).label}, categoria ${i + 1} din ${categories.length}`; }
+      dirty = true;
+      settle();
+    };
+    size();
+    update();
+
+    ctx.raf(() => {
+      if (!state.reveal) return;
+      let t = (serverNow() - state.reveal.at) / 1000;
+      if (!done && finished()) { settle(); dirty = true; }
+      if (done && !dirty && !bump) return;
+      dirty = false;
+      let k = bump ? (performance.now() - bump.start) / 900 : 0;
+      if (k >= 1) { bump = null; dirty = true; }
+      now.bump = bump && { from: bump.from, k: Math.max(0, k) };
+      // Fără animații: fiecare jucător apare direct la locul lui, în același ritm.
+      if (calm && t >= 0) t = t < REVEAL.intro ? REVEAL.intro - 0.001 : done ? t : REVEAL.intro + Math.min(n, Math.floor((t - REVEAL.intro) / REVEAL.single)) * REVEAL.single;
+      const k2 = dpr * scale;
+      g.setTransform(k2, 0, 0, k2, 0, inset * dpr);
+      if (t < 0 && last) drawReveal(g, last, 1e3, H, clamp(t / 0.24 + 1, 0, 1));
+      else drawReveal(g, now, t, H);
+    });
+    ctx.on("click", ".next", () => send("next", { i: state.reveal.i }));
+    ctx.on("click", ".contest", (b) => send("contest", { cat: b.dataset.cat, id: b.dataset.id }));
+    ctx.on("click", ".picks li", (li, e) => {
+      if (e.target.closest(".contest")) return;
+      for (const x of list.children) {
+        const on = x === li && !x.classList.contains("on");
+        x.classList.toggle("on", on);
+        $(".pick", x)?.setAttribute("aria-expanded", on);
+      }
     });
     return update;
   },
@@ -621,8 +830,7 @@ const screens = {
       // Dacă urmează alt vot, timpul lui curge deja: verdictul stă mai puțin pe ecran.
       ctx.after(state.vote ? 1200 : 2300, () => {
         screen().done = true;
-        after = "results";
-        page = state.categories.indexOf(cat) + 1;
+        if (!state.reveal) { after = "results"; page = state.categories.indexOf(cat) + 1; }
         route();
       });
     };

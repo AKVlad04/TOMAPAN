@@ -28,6 +28,10 @@ export const MAX_PLAYERS = 10;
 export const MAX_NAME = 24;
 export const MAX_ANSWER = 60;
 
+/** Ritmul prezentării unei categorii (secunde): titlul, fiecare jucător, apoi punctele proprii. */
+export const REVEAL = { intro: 1.4, single: 1.55, finish: 0.44 };
+export const revealMs = (players) => (REVEAL.intro + players * REVEAL.single + REVEAL.finish) * 1000;
+
 export const countFilled = (answers) => Object.values(answers || {}).filter((v) => v.trim()).length;
 
 /** Câte categorii trebuie completate pentru STOP și peste cât timp (ms) scade pragul. */

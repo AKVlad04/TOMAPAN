@@ -28,7 +28,8 @@ export function mount(id, name, build, cut) {
   const ctx = {
     el,
     $: (s) => $(s, el), $$: (s) => $$(s, el),
-    after(ms, f) { const t = setTimeout(f, ms); cleanup.push(() => clearTimeout(t)); },
+    after(ms, f) { const t = setTimeout(f, ms); cleanup.push(() => clearTimeout(t)); return t; },
+    cleanup(f) { cleanup.push(f); },
     raf(f) {
       let id, last = performance.now();
       const loop = (t) => { const dt = clamp((t - last) / 1000, 0, 0.1); last = t; if (f(dt) !== false) id = requestAnimationFrame(loop); };
@@ -44,17 +45,13 @@ export function mount(id, name, build, cut) {
   if (!prev) return;
   prev.el.inert = true;
   if (cut || calm) prev.el.remove();
-  else wipe(prev.el, el);
+  else fade(prev.el, el);
 }
 
-/** Trei benzi diagonale trec peste ecran; schimbul se face sub ele. Opacitate, nu visibility: un câmp focalizat rămâne focalizat. */
-function wipe(old, next) {
-  const bands = html('<div class="wipe" aria-hidden="true"><i></i><i></i><i></i></div>');
-  app.append(bands);
-  next.style.opacity = 0;
-  next.style.pointerEvents = "none";
-  setTimeout(() => { next.style.opacity = next.style.pointerEvents = ""; old.remove(); }, 250);
-  setTimeout(() => bands.remove(), 770);
+/** Ecranul nou apare peste cel vechi, scurt și discret. */
+function fade(old, next) {
+  next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+  setTimeout(() => old.remove(), 170);
 }
 
 /** Aduce o listă la starea dată, refăcând doar elementele schimbate. Cele noi după prima afișare apar fără animație. */

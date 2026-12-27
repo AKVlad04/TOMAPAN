@@ -1,13 +1,16 @@
 // Starea unei camere și toate tranzițiile ei. Funcții pure față de rețea: primesc camera și ora curentă.
 // Faze: lobby → starting → playing → (grace) → collecting → results → ... → finished → lobby
 import {
-  CATEGORIES, LETTERS, SETTINGS, MIN_PLAYERS, MAX_PLAYERS, MAX_NAME, MAX_ANSWER, countFilled, stopRule,
+  CATEGORIES, LETTERS, SETTINGS, MIN_PLAYERS, MAX_PLAYERS, MAX_NAME, MAX_ANSWER, countFilled, revealMs, stopRule,
 } from "../public/shared/rules.js";
 import { pickLetter, scoreCells, scoreRound } from "./scoring.js";
+import { toKey } from "./text.js";
 
 const STARTING_MS = 2100; // literele se rotesc pe ecran
 export const REVEAL_MS = 1100; // litera extrasă se vede pe tot ecranul; cronometrul pornește după
 const COLLECT_MS = 2000; // cât așteptăm răspunsurile finale de la telefoane
+const LEAD_MS = 900; // lovitura STOP se termină înainte de prima categorie
+const NEXT_MS = 300; // cât iese categoria veche și ajunge mesajul la toți
 const VOTE_MS = 15_000;
 const HOST_OFFLINE_MS = 30_000; // tot atât așteptăm un deconectat la „Gata”
 const SEAT_OFFLINE_MS = 120_000;
@@ -38,9 +41,11 @@ export function createRoom(code, now) {
     ballots: {}, // jucător → vot, doar pentru contestația curentă; nu se publică
     ready: [],
     answers: {}, // participanții rundei curente → răspunsuri; privat până la results
+    times: {}, // jucător → { seen, at: { categorie: ms de la începutul rundei } }, ultima modificare a răspunsului
     locked: [],
     final: [],
     results: null,
+    reveal: null, // prezentarea rezultatelor: { i: categoria, at: când începe }; null după ultima categorie
     standings: null,
     activeAt: now,
     emptySince: now,
@@ -51,7 +56,7 @@ const active = (room) => room.players.filter((p) => !p.left);
 const online = (room) => active(room).filter((p) => p.offlineSince == null);
 const byId = (room, id) => active(room).find((p) => p.id === id);
 
-export function join(room, token, rawName, now) {
+export function join(room, token, rawName, now, look) {
   const name = String(rawName || "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
   if (!name) return { error: "Introdu un nume." };
   if (typeof token !== "string" || token.length < 16 || token.length > 64) return { error: "Sesiune invalidă." };
@@ -69,7 +74,7 @@ export function join(room, token, rawName, now) {
   const taken = active(room).filter((p) => p !== player).map((p) => p.name);
   player.name = name;
   for (let i = 2; taken.includes(player.name); i++) player.name = `${name} ${i}`;
-  player.char = pickCharacter(room, player);
+  player.char = pickCharacter(room, player, look?.char);
   player.left = false;
   player.offlineSince = null;
   if (!byId(room, room.host)) room.host = player.id;
@@ -83,7 +88,7 @@ export function setOffline(room, id, now) {
   if (!p || p.offlineSince != null) return false;
   p.offlineSince = now;
   if (!online(room).length) room.emptySince = now;
-  scoreIfComplete(room);
+  scoreIfComplete(room, now);
   return true;
 }
 
@@ -98,7 +103,7 @@ export function leave(room, id, now) {
   if (!online(room).length) room.emptySince ??= now;
   if (!active(room).length) toLobby(room);
   else {
-    scoreIfComplete(room);
+    scoreIfComplete(room, now);
     runVotes(room, now);
     advanceIfReady(room, now);
   }
@@ -109,7 +114,7 @@ function toLobby(room) {
   for (const p of room.players) p.score = 0;
   Object.assign(room, {
     phase: "lobby", round: 0, letter: null, startedAt: null, deadline: null, stoppedBy: null,
-    accepted: {}, contests: [], ballots: {}, ready: [], answers: {}, locked: [], final: [], results: null, standings: null,
+    accepted: {}, contests: [], ballots: {}, ready: [], answers: {}, times: {}, locked: [], final: [], results: null, reveal: null, standings: null,
   });
 }
 
@@ -124,41 +129,60 @@ function startRound(room, now) {
     deadline: now + STARTING_MS,
     stoppedBy: null,
     answers: Object.fromEntries(active(room).map((p) => [p.id, {}])),
-    contests: [], ballots: {}, ready: [], locked: [], final: [], results: null, standings: null,
+    times: Object.fromEntries(active(room).map((p) => [p.id, { seen: 0, at: {} }])),
+    contests: [], ballots: {}, ready: [], locked: [], final: [], results: null, reveal: null, standings: null,
   });
 }
 
-function saveAnswers(room, id, raw) {
+/** Două scrieri cu același sens (spații, majuscule, diacritice) nu schimbă timpul răspunsului. */
+const sense = (v) => toKey(v) || (v ?? "").trim();
+
+function saveAnswers(room, id, { answers: raw, at }, now) {
   if (!room.answers[id] || room.locked.includes(id) || !raw || typeof raw !== "object") return;
-  room.answers[id] = Object.fromEntries(
-    room.categories.map((cat) => [cat, String(raw[cat] ?? "").slice(0, MAX_ANSWER)])
-  );
+  const old = room.answers[id], time = room.times[id], elapsed = Math.max(0, now - room.startedAt);
+  room.answers[id] = Object.fromEntries(room.categories.map((cat) => {
+    const value = String(raw[cat] ?? "").slice(0, MAX_ANSWER);
+    // Telefonul știe clipa exactă a tastării; o acceptăm doar între salvarea precedentă și acum.
+    if (sense(value) !== sense(old[cat])) {
+      const typed = Number.isFinite(at?.[cat]) ? at[cat] : elapsed;
+      time.at[cat] = Math.round(Math.min(elapsed, Math.max(time.seen, typed)));
+    }
+    return [cat, value];
+  }));
+  time.seen = elapsed;
 }
 
 function collect(room, now) {
   room.phase = "collecting";
   room.deadline = now + COLLECT_MS;
-  scoreIfComplete(room);
+  scoreIfComplete(room, now);
 }
 
 /** Calculează imediat ce au răspuns toți cei conectați; altfel decide expirarea din tick(). */
-function scoreIfComplete(room) {
+function scoreIfComplete(room, now) {
   if (!IN_ROUND.includes(room.phase)) return;
   const ids = Object.keys(room.answers);
   const waiting = online(room).some((p) => ids.includes(p.id) && !room.final.includes(p.id));
-  if (!ids.length || (room.phase === "collecting" && !waiting)) finishRound(room);
+  if (!ids.length || (room.phase === "collecting" && !waiting)) finishRound(room, now);
 }
 
-function finishRound(room) {
+function finishRound(room, now) {
   const { cells, totals } = scoreRound(room);
+  const order = {}; // cum apar jucătorii la fiecare categorie: în ordinea în care au terminat, cei fără răspuns la urmă
+  for (const [cat, row] of Object.entries(cells)) {
+    for (const [id, c] of Object.entries(row)) c.ms = c.status === "empty" ? null : room.times[id].at[cat];
+    order[cat] = Object.keys(row).sort((a, b) => (row[a].ms ?? Infinity) - (row[b].ms ?? Infinity) || 0);
+  }
   room.results = {
     letter: room.letter,
     stoppedBy: byId(room, room.stoppedBy)?.name ?? null,
     players: active(room).filter((p) => p.id in totals).map(({ id, name, char }) => ({ id, name, char, total: 0 })),
     cells,
+    order,
   };
   settle(room);
   room.phase = "results"; // și după ultima rundă: podiumul vine după contestații
+  room.reveal = { i: 0, at: now + LEAD_MS };
   room.deadline = null;
   room.answers = {};
 }
@@ -177,6 +201,13 @@ function settle(room) {
   room.standings = sorted.map(({ id, name, char, score }) => ({
     id, name, char, score, rank: 1 + sorted.filter((x) => x.score > score).length,
   }));
+}
+
+/** O categorie poate fi contestată după ce a fost prezentată complet. */
+function isPresented(room, cat, now) {
+  if (!room.reveal) return true;
+  const { i, at } = room.reveal, k = room.categories.indexOf(cat);
+  return k < i || (k === i && now >= at + revealMs(room.results.players.length));
 }
 
 const currentContest = (room) => room.contests.find((c) => !c.result);
@@ -217,6 +248,7 @@ function closeVote(room, contest) {
 
 /** Runda următoare sau, după ultima, podiumul. */
 function advance(room, now) {
+  if (room.reveal) return { error: "Întâi se prezintă toate categoriile." };
   if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };
   if (!room.settings.rounds || room.round < room.settings.rounds) return startRound(room, now);
   room.phase = "finished";
@@ -230,11 +262,12 @@ function advanceIfReady(room, now) {
   return !waiting && !advance(room, now)?.error;
 }
 
-/** Personajul (0–9) rămâne al jucătorului și după ce iese, cât timp mai sunt altele libere. */
-function pickCharacter(room, player) {
+/** Personajul (0–9) rămâne al jucătorului și după ce iese, cât timp mai sunt altele libere; la prima intrare contează preferința. */
+function pickCharacter(room, player, preferred) {
   const free = (list) => [...Array(MAX_PLAYERS).keys()].filter((c) => !list.some((p) => p !== player && p.char === c));
   const now = free(active(room));
-  if (now.includes(player.char)) return player.char;
+  const wanted = player.char ?? preferred;
+  if (now.includes(wanted)) return wanted;
   return free(room.players)[0] ?? now[0];
 }
 
@@ -247,7 +280,7 @@ export function tick(room, now) {
       room.phase = "playing";
       room.startedAt = now + REVEAL_MS;
       room.deadline = room.settings.seconds ? room.startedAt + room.settings.seconds * 1000 : null;
-    } else if (room.phase === "collecting") finishRound(room);
+    } else if (room.phase === "collecting") finishRound(room, now);
     else if (room.phase === "results") runVotes(room, now);
     else collect(room, now);
   }
@@ -295,10 +328,10 @@ export function command(room, id, msg, now) {
 
   if (msg.t === "answers") {
     const before = countFilled(room.answers[id]);
-    if (["playing", "grace", "collecting"].includes(room.phase)) saveAnswers(room, id, msg.answers);
+    if (["playing", "grace", "collecting"].includes(room.phase)) saveAnswers(room, id, msg, now);
     if (room.phase === "collecting" && msg.final && room.answers[id] && !room.final.includes(id)) {
       room.final.push(id);
-      scoreIfComplete(room);
+      scoreIfComplete(room, now);
       return;
     }
     return { quiet: !ticked && countFilled(room.answers[id]) === before };
@@ -306,7 +339,7 @@ export function command(room, id, msg, now) {
 
   if (msg.t === "stop") {
     if (!["playing", "grace", "collecting"].includes(room.phase) || !room.answers[id]) return;
-    saveAnswers(room, id, msg.answers);
+    saveAnswers(room, id, msg, now);
     if (room.phase !== "playing") return; // altcineva a fost mai rapid
     const { need } = stopRule(now - room.startedAt, room.settings.seconds, room.categories.length);
     if (countFilled(room.answers[id]) < need) return { error: `Pentru STOP ai nevoie de ${need} răspunsuri.` };
@@ -319,10 +352,20 @@ export function command(room, id, msg, now) {
     return;
   }
 
+  if (msg.t === "look") {
+    if (room.phase !== "lobby") return;
+    const char = msg.look?.char;
+    if (!Number.isInteger(char) || char < 0 || char >= MAX_PLAYERS) return;
+    if (active(room).some((p) => p !== player && p.char === char)) return { error: "Personajul e deja luat. Alege altul." };
+    player.char = char;
+    return;
+  }
+
   if (["ready", "contest", "vote"].includes(msg.t)) {
     if (room.phase !== "results") return;
     const current = currentContest(room);
     if (msg.t === "ready") {
+      if (room.reveal) return;
       if (current) return { error: "Se așteaptă încheierea contestațiilor." };
       if (!room.ready.includes(id)) room.ready.push(id);
       advanceIfReady(room, now);
@@ -330,6 +373,7 @@ export function command(room, id, msg, now) {
       const { cat, id: answer } = msg;
       if (!inResults(room, id)) return { error: "Doar participanții rundei pot contesta." };
       if (!room.categories.includes(cat) || typeof answer !== "string") return;
+      if (!isPresented(room, cat, now)) return { error: "Poți contesta după ce apar toate răspunsurile." };
       if (!Object.values(room.results.cells[cat]).some((c) => c.id === answer)) return;
       if (room.contests.some((c) => c.cat === cat && c.id === answer)) return; // deja contestat în această rundă
       room.contests.push({ cat, id: answer, result: null });
@@ -352,7 +396,12 @@ export function command(room, id, msg, now) {
     return startRound(room, now);
   } else if (msg.t === "start" && room.phase === "results") {
     return advance(room, now);
+  } else if (msg.t === "next" && room.phase === "results" && room.reveal?.i === msg.i) {
+    if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };
+    if (!isPresented(room, room.categories[msg.i], now)) return;
+    room.reveal = msg.i + 1 < room.categories.length ? { i: msg.i + 1, at: now + NEXT_MS } : null;
   } else if (msg.t === "end" && room.phase === "results") {
+    if (room.reveal) return;
     if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };
     room.phase = "finished";
   } else if (msg.t === "rematch" && room.phase === "finished") {
@@ -391,6 +440,7 @@ export function publicState(room, now) {
     contests: room.contests,
     vote: contest ? { n: room.contests.indexOf(contest), voters: voters(room, contest), cast: Object.keys(room.ballots).length } : null,
     results: room.results,
+    reveal: room.reveal,
     standings: room.standings,
   };
 }

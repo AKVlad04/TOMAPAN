@@ -3,7 +3,7 @@ const PING_MS = 10_000;
 const DEAD_MS = 25_000;
 const FATAL = [4001, 4003, 4004]; // înlocuit de altă filă, refuzat, cameră inexistentă
 
-export function connect({ code, token, name, onMessage, onOnline, onClosed }) {
+export function connect({ code, token, name, look, onMessage, onOnline, onClosed }) {
   let ws, retry, heardAt;
   let attempts = 0;
   let done = false;
@@ -13,7 +13,7 @@ export function connect({ code, token, name, onMessage, onOnline, onClosed }) {
     const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/rooms/${code}/ws`);
     ws = socket;
     heardAt = Date.now();
-    socket.onopen = () => socket.send(JSON.stringify({ t: "join", token, name }));
+    socket.onopen = () => socket.send(JSON.stringify({ t: "join", token, name, look }));
     socket.onmessage = (e) => {
       if (ws !== socket) return;
       heardAt = Date.now();

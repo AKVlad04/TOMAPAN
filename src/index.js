@@ -81,7 +81,7 @@ export class Room extends DurableObject {
 
     if (msg.t === "join") {
       if (id) return;
-      const res = join(this.room, msg.token, msg.name, now);
+      const res = join(this.room, msg.token, msg.name, now, msg.look);
       if (res.error) return ws.close(REFUSED, res.error);
       for (const other of this.ctx.getWebSockets()) {
         if (other.deserializeAttachment().id !== res.id) continue;
