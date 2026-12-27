@@ -317,7 +317,8 @@ test("prezentarea: pe rând, la decizia gazdei, contestații doar după categori
   ["Mexic", "Mzzzx", ""].forEach((tari, i) => command(room, `p${i + 1}`, { t: "answers", seq: 1, answers: { tari } }, 11_000));
   tick(room, 80_000);
   tick(room, 90_000);
-  const { at } = room.reveal, end = at + revealMs(3);
+  const { at, bonus } = room.reveal, end = at + revealMs(3, true); // „Mexic” e singurul corect
+  assert.equal(bonus, true);
   const next = (id, i, now) => command(room, id, { t: "next", seq: 1, i }, now);
   const contest = (cat, answer, now) => command(room, "p1", { t: "contest", seq: 1, cat, id: answer }, now);
   const id = room.results.cells.tari.p2.id;

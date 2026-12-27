@@ -45,7 +45,7 @@ export function createRoom(code, now) {
     locked: [],
     final: [],
     results: null,
-    reveal: null, // prezentarea rezultatelor: { i: categoria, at: când începe }; null după ultima categorie
+    reveal: null, // prezentarea rezultatelor: { i: categoria, at: când începe, bonus: are un răspuns de 20 }; null după ultima categorie
     standings: null,
     activeAt: now,
     emptySince: now,
@@ -182,10 +182,13 @@ function finishRound(room, now) {
   };
   settle(room);
   room.phase = "results"; // și după ultima rundă: podiumul vine după contestații
-  room.reveal = { i: 0, at: now + LEAD_MS };
+  room.reveal = present(room, 0, now + LEAD_MS);
   room.deadline = null;
   room.answers = {};
 }
+
+/** Bonusul se fixează la început: un vot de mai târziu nu schimbă durata unei prezentări deja văzute. */
+const present = (room, i, at) => ({ i, at, bonus: Object.values(room.results.cells[room.categories[i]]).some((c) => c.points === 20) });
 
 const inResults = (room, id) => Boolean(room.results?.players.some((p) => p.id === id));
 
@@ -206,8 +209,8 @@ function settle(room) {
 /** O categorie poate fi contestată după ce a fost prezentată complet. */
 function isPresented(room, cat, now) {
   if (!room.reveal) return true;
-  const { i, at } = room.reveal, k = room.categories.indexOf(cat);
-  return k < i || (k === i && now >= at + revealMs(room.results.players.length));
+  const { i, at, bonus } = room.reveal, k = room.categories.indexOf(cat);
+  return k < i || (k === i && now >= at + revealMs(room.results.players.length, bonus));
 }
 
 const currentContest = (room) => room.contests.find((c) => !c.result);
@@ -399,7 +402,7 @@ export function command(room, id, msg, now) {
   } else if (msg.t === "next" && room.phase === "results" && room.reveal?.i === msg.i) {
     if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };
     if (!isPresented(room, room.categories[msg.i], now)) return;
-    room.reveal = msg.i + 1 < room.categories.length ? { i: msg.i + 1, at: now + NEXT_MS } : null;
+    room.reveal = msg.i + 1 < room.categories.length ? present(room, msg.i + 1, now + NEXT_MS) : null;
   } else if (msg.t === "end" && room.phase === "results") {
     if (room.reveal) return;
     if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };

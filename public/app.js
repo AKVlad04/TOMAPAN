@@ -651,12 +651,12 @@ const screens = {
     const { seq, categories, letter } = state, n = state.results.players.length, mine = state.results.players.some((p) => p.id === me);
     ctx.el.innerHTML = `<canvas aria-hidden="true"></canvas>${EXIT}<p class="sr" role="status"></p><ul class="picks"></ul><div class="bar"><button class="next"></button></div>`;
     const canvas = ctx.$("canvas"), g = canvas.getContext("2d"), list = ctx.$(".picks"), bar = ctx.$(".bar"), next = ctx.$(".next"), said = ctx.$("[role=status]");
-    let scale = 1, inset = 0, H = 758, dpr = 1, dirty = true, done = false, shown = -1, bump = null, now, last;
+    let scale = 1, inset = 0, H = 758, dpr = 1, dirty = true, done = false, shown = -1, bump = null, awake = 0, now, last;
 
     const view = (i) => {
       const cat = categories[i], cells = state.results.cells[cat];
       return {
-        i, cat, letter, count: categories.length, me, round: roundOf(), title: catOf(cat).label.toUpperCase(), next: categories[i + 1] && catOf(categories[i + 1]).label.toUpperCase(),
+        i, cat, letter, count: categories.length, me, round: roundOf(), title: catOf(cat).label.toUpperCase(), bonus: state.reveal.i === i && state.reveal.bonus, next: categories[i + 1] && catOf(categories[i + 1]).label.toUpperCase(),
         hint: mine ? "Atinge un răspuns ca să-l contești" : "",
         rows: state.results.order[cat].map((id) => {
           const c = cells[id], p = state.results.players.find((x) => x.id === id);
@@ -683,7 +683,7 @@ const screens = {
     ctx.cleanup(() => resized.disconnect());
     fontsReady.then(() => { dirty = true; });
 
-    const finished = () => serverNow() >= state.reveal.at + revealMs(n);
+    const finished = () => serverNow() >= state.reveal.at + revealMs(n, state.reveal.bonus);
     const pick = (cat) => (r) => {
       const c = state.results.cells[cat][r.id], contest = state.contests.find((x) => x.cat === cat && x.id === c.id);
       const text = `${verdict(c)}${c.points ? `, ${WHY[c.points]}` : ""}`, label = `${r.name}: ${r.answer || "fără răspuns"}, ${r.pts} ${points(r.pts)}. ${text}`;
@@ -720,8 +720,8 @@ const screens = {
     ctx.raf(() => {
       if (!state.reveal) return;
       let t = (serverNow() - state.reveal.at) / 1000;
-      if (!done && finished()) { settle(); dirty = true; }
-      if (done && !dirty && !bump) return;
+      if (!done && finished()) { settle(); awake = performance.now() + 500; } // cât apare și butonul gazdei
+      if (done && !dirty && !bump && performance.now() > awake) return;
       dirty = false;
       let k = bump ? (performance.now() - bump.start) / 900 : 0;
       if (k >= 1) { bump = null; dirty = true; }
@@ -810,25 +810,34 @@ const screens = {
     const eligible = state.vote.voters.includes(me), fixed = x.status === "corrected";
     const who = authors.some((p) => p.id === me) ? "răspunsul tău" : `${fixed ? "" : "zice "}${esc(listNames(authors.slice(0, 2).map((p) => p.name)))}${authors.length > 2 ? ` și încă ${authors.length - 2}` : ""}`;
     ctx.el.innerHTML = `<header class="vh"><span class="tile">${ICON[cat]}</span><h1>Merge la ${label.toLowerCase()} cu ${state.results.letter}?</h1><strong role="timer"></strong></header><div class="fuse"><i></i></div><div class="sign"><b>${esc(judged(x))}</b></div><div class="by">${authors.slice(0, 3).map((p) => guy(p.char, "worry")).join("")}<span>${who}${fixed ? `, scris „${esc(written(x))}”` : ""}</span><a href="https://www.google.com/search?q=${encodeURIComponent(`${judged(x)} ${label}`)}" target="_blank" rel="noopener noreferrer">${ICON.search}Google</a></div>
-      <div class="urn" aria-hidden="true"></div><p class="tally" role="status"></p><div class="ring2"><button class="no" data-bleed><span>Respinge</span><b></b></button><button class="yes" data-bleed><span>Acceptă</span><b></b></button></div>`;
+      <div class="urn" aria-hidden="true"></div><p class="tally" role="status"></p><div class="ring2"><button class="no" data-bleed><span>Respinge</span></button><button class="yes" data-bleed><span>Acceptă</span></button></div>`;
     const sign = ctx.$(".sign b"), urn = ctx.$(".urn"), tally = ctx.$(".tally"), buttons = ctx.$$(".ring2 button");
     fitText(sign, 74, 22, () => ctx.el.clientWidth - 34);
     let over = false;
+    // Punctele de dinainte de vot, ca verdictul să arate diferența reală.
+    const before = Object.fromEntries(Object.entries(row).map(([id, c]) => [id, c.points]));
 
     const finish = ({ yes, no }) => {
       over = true;
       const won = yes > no, lostVote = yes < no;
-      ctx.$(".yes b").textContent = yes;
-      ctx.$(".no b").textContent = no;
-      ctx.el.classList.remove("last", "voted", "saidYes", "saidNo");
-      ctx.el.classList.add("over", won ? "won" : lostVote ? "lost" : "tie");
-      if (won) ctx.$(".yes span").textContent = "Acceptat";
-      if (lostVote) ctx.$(".no span").textContent = "Respins";
-      tally.textContent = won ? "Punctajul s-a refăcut" : lostVote ? "Rămâne fără puncte" : yes ? "Egalitate, rămâne cum a fost" : "Niciun vot, rămâne cum a fost";
-      ctx.$$(".by .guy").forEach((g) => mood(g, won ? "win" : "worry"));
-      shake(ctx.el, true);
+      const scores = state.results.cells[cat], moved = state.results.players.filter((p) => scores[p.id].points !== before[p.id])
+        .sort((a, b) => authors.some((x) => x.id === b.id) - authors.some((x) => x.id === a.id));
+      const box = html(`<div class="verdict ${won ? "won" : lostVote ? "lost" : "tie"}" role="status"><h1>${won ? "ACCEPTAT" : lostVote ? "RESPINS" : "EGALITATE"}</h1><p>${esc(judged(x))}</p><div class="jury">${authors.slice(0, 4).map((p) => `<div>${guy(p.char, won ? "win" : lostVote ? "worry" : "calm")}<span>${nameOf(p)}</span></div>`).join("")}</div>
+        <div class="score"><div><b>${yes}</b><span>pentru</span></div><i></i><div><b>${no}</b><span>împotrivă</span></div></div>
+        <ul>${moved.slice(0, 4).map((p) => { const d = scores[p.id].points - before[p.id]; return `<li>${nameOf(p)}<b>${d > 0 ? "+" : "−"}${Math.abs(d)}</b></li>`; }).join("") || "<li>Punctajul rămâne la fel</li>"}${moved.length > 4 ? `<li>și încă ${moved.length - 4}</li>` : ""}</ul></div>`);
+      ctx.el.replaceChildren(box);
+      fitText($("h1", box), Math.round(clamp(ctx.el.clientWidth * 0.19, 44, 78)), 30, () => ctx.el.clientWidth - 32);
+      if (!calm) {
+        shake(box, true);
+        box.querySelectorAll(".jury .guy").forEach((g, i) => {
+          g.style.transformOrigin = "50% 100%";
+          const motion = won ? [[0, 1, 1], [0, 1.12, 0.84], [-34, 0.94, 1.1], [0, 1.12, 0.86], [-22, 0.96, 1.07], [0, 1.08, 0.92], [0, 1, 1]] : lostVote ? [[0, 1, 1], [0, 1.16, 0.76], [0, 1.1, 0.84], [0, 1.12, 0.82]] : [[0, 1, 1], [0, 1.04, 0.95], [0, 1, 1]];
+          g.animate(motion.map(([y, sx, sy]) => ({ transform: `translateY(${y}%) scale(${sx},${sy})` })), { duration: won ? 1100 : 700, delay: 220 + i * 70, easing: "ease-in-out", fill: "forwards" });
+          if (lostVote) $(".eyes", g).animate([1, 0.08, 1, 1, 0.08, 1].map((k) => ({ transform: `scaleY(${k})` })), { duration: 900, delay: 420 + i * 70 });
+        });
+      }
       // Dacă urmează alt vot, timpul lui curge deja: verdictul stă mai puțin pe ecran.
-      ctx.after(state.vote ? 1200 : 2300, () => {
+      ctx.after(state.vote ? 1500 : 2300, () => {
         screen().done = true;
         if (!state.reveal) { after = "results"; page = state.categories.indexOf(cat) + 1; }
         route();

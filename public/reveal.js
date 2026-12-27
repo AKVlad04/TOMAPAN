@@ -37,14 +37,14 @@ function layout(str, f) {
   }
   return layouts.get(key);
 }
-function text(value, x, y, sz, col, f = "A", max = 380, anchor = 0.5, spacing = 0) {
+function text(value, x, y, sz, col, f = "A", max = 380, anchor = 0.5, spacing = 0, least = 0.6) {
   if (sz <= 0) return;
   spacing *= EM / 1000;
   let str = String(value), arr = layout(str, f);
   const total = () => arr.reduce((s, v) => s + v[1] + spacing, 0) - spacing;
   // Un răspuns foarte lung se scurtează, ca să nu devină ilizibil.
-  if (total() * sz * 0.6 > max * EM) {
-    let room = (max * EM) / (sz * 0.6), n = 0;
+  if (total() * sz * least > max * EM) {
+    let room = (max * EM) / (sz * least), n = 0;
     while (n < arr.length && (room -= arr[n][1] + spacing) > 70) n++;
     str = `${arr.slice(0, n).map((v) => v[0]).join("").trim()}…`;
     arr = layout(str, f);
@@ -55,21 +55,32 @@ function text(value, x, y, sz, col, f = "A", max = 380, anchor = 0.5, spacing = 
   for (const [c, w] of arr) { if (c !== " ") g.fillText(c, dx, 0); dx += w + spacing; }
   end();
 }
+const widthOf = (str, f, spacing) => layout(str, f).reduce((w, v) => w + v[1] + (spacing * EM) / 1000, 0);
+/** Un răspuns prea lung pentru un rând mare se rupe la spațiul cel mai apropiat de mijloc. */
+function lines(str) {
+  if (widthOf(str, "A", -23) * 33 * 0.62 <= 274 * EM) return [str];
+  const cuts = [...str.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - str.length / 2) - Math.abs(b - str.length / 2));
+  return cuts.length ? [str.slice(0, cuts[0]), str.slice(cuts[0] + 1)] : [str];
+}
 function icon(id, x, y, sz, color) { space(x - sz / 2, y - sz / 2, sz / 24); g.fillStyle = color; g.fill(path(PATH[id]), "evenodd"); end(); }
 
 const MOUTH = { 1: "M-13 -3Q0 12 13 -3", 0: "M-10 0H10", "-1": "M-14 3q5 -8 9.3 0t9.3 0 9.3 0 9.3 0", 4: "M-12 4Q-5 -6 1 1T13 -4" };
 const HEAD = [8, 3, 15, 6, 4, 2, 5, 6, 34, 18]; // vârful capului fiecărui personaj, pentru coroană
-/** smile: −1 trist, 0 neutru, 1 zâmbet, 2 victorie, 3 mirat, 4 confuz. */
-function avatar(id, x, y, size, smile = 1, blink = 0, rot = 0, crown = 0) {
+/**
+ * smile: −1 trist, 0 neutru, 1 zâmbet, 2 victorie, 3 mirat, 4 confuz. blink: 1 = ochi închiși. look: unde privește, −1…1.
+ * squash: turtire elastică pe verticală, cu tălpile pe loc (negativ = întindere). crown: 0–1, coroana cade pe cap.
+ */
+function avatar(id, x, y, size, { smile = 1, blink = 0, rot = 0, crown = 0, look = [0, 0], squash = 0, blush = 0 } = {}) {
   if (size <= 0) return;
   const [body, eyes, [mx, my]] = BODY[id];
-  space(x, y, size / 100, rot); g.translate(-50, -50); g.fillStyle = TINT[id]; g.fill(path(body));
+  space(x, y, size / 100, rot); g.translate(0, 50); g.scale(1 + squash * 0.6, 1 - squash); g.translate(-50, -100); g.fillStyle = TINT[id]; g.fill(path(body));
   const dark = id === 2 ? paper : ink, light = id === 2 ? ink : paper;
   eyes.forEach(([cx, cy, r], i) => {
-    const big = smile === 3 ? 1.15 : smile === 4 && i % 2 ? 0.74 : 1;
-    space(cx, cy, big); g.scale(1, 1 - 0.94 * blink); disc(0, 0, r, light);
-    disc(smile === 4 ? r * 0.3 : 0, smile === 4 ? -r * 0.32 : 1, r * 0.56, dark); end();
+    const big = smile === 3 ? 1.15 : smile === 4 && i % 2 ? 0.74 : 1, [lx, ly] = smile === 4 ? [0.75, -0.8] : look;
+    if (blink > 0.85) { space(cx, cy, r / 10); g.lineWidth = 5; g.strokeStyle = dark === paper ? ink : dark; g.lineCap = "round"; g.stroke(path("M-10 0Q0 8 10 0")); end(); return; }
+    space(cx, cy, big); g.scale(1, 1 - 0.92 * blink); disc(0, 0, r, light); disc(r * 0.4 * lx, 1 + r * 0.4 * ly, r * 0.56, dark); end();
   });
+  if (blush > 0) { alpha(blush * 0.5); for (const side of [-1, 1]) disc(mx + side * 24, my - 4, 6, "#ff3d5a"); end(); }
   space(mx, my, 1); g.lineWidth = 5.5; g.strokeStyle = ink; g.lineCap = "round"; g.fillStyle = ink;
   if (smile === 2) g.fill(path("M-15 -5H15Q13 13 0 13T-15 -5Z"));
   else if (smile === 3) g.fill(path("M-9 0a9 10 0 1 0 18 0 9 10 0 1 0-18 0z"));
@@ -133,10 +144,25 @@ function title(v, H, t, leave) {
 }
 
 const unsure = (r) => r.status === "unknown" && r.voted == null;
-const smileOf = (r) => (r.status === "empty" ? -1 : unsure(r) ? 4 : !r.pts ? -1 : r.pts >= 10 ? 2 : 1);
+const wrong = (r) => !r.pts && r.status !== "empty" && !unsure(r);
+/** Expresia de repaus, după punctele care se văd acum, nu după cele finale. */
+const rest = (r, pts) => (r.status === "empty" ? { smile: -1, look: [0.9, 0.5], blush: 1 } : unsure(r) ? { smile: 4 } : wrong(r) ? { smile: -1, blink: 1, squash: 0.08 } : { smile: pts >= 10 ? 2 : 1 });
 
 /**
- * v: { i, count, cat, title, next, letter, round, rows, me, hint, bump }. Un rând: { id, char, name, answer, key, ms, pts, status, voted }.
+ * Punctele care se pot arăta la momentul t fără să trădeze ce urmează: +10 pentru orice răspuns corect, 5 abia când
+ * apare dublura, 20 abia după ultimul jucător. La final coincid mereu cu cele de la server, care sunt în rows.
+ */
+export function shownPoints({ rows, bonus }, i, t) {
+  const r = rows[i], { intro, single } = REVEAL, same = (x) => r.key && x.key === r.key;
+  if (r.pts === 5 && !rows.slice(0, i).some(same)) {
+    const twin = rows.findIndex((x, k) => k > i && same(x));
+    return twin < 0 ? 5 : Math.round(mix(10, 5, curve(0.4, 0.58, (t - intro) / single - twin)));
+  }
+  return r.pts === 20 && bonus ? Math.round(mix(10, 20, curve(0.42, 0.62, (t - intro - rows.length * single) / REVEAL.bonus))) : r.pts;
+}
+
+/**
+ * v: { i, count, cat, title, next, letter, round, rows, me, hint, bonus, bump }. Un rând: { id, char, name, answer, key, ms, pts, status, voted }.
  * bump: { from: { jucător: puncte }, k } cât timp punctele se schimbă după un vot. `leave` 0–1: categoria iese din scenă.
  */
 export function drawReveal(target, v, t, H, leave = 0) {
@@ -144,87 +170,133 @@ export function drawReveal(target, v, t, H, leave = 0) {
   const { rows } = v, n = rows.length, { intro, single } = REVEAL, final = intro + n * single, { foot, fit, len, slim, full, sc } = frame(H, n);
   rect(0, -60, W, H + 160, ink); chrome(v, H);
   if (t < 0) return;
-  const finish = curve(final, final + REVEAL.finish, t);
+  const over = final + (v.bonus ? REVEAL.bonus : 0), finish = curve(over, over + REVEAL.finish, t);
   g.save(); g.beginPath(); g.rect(0, 67, W, H - 67); g.clip(); g.translate(0, -leave * 18); title(v, H, t, leave);
   alpha(1 - leave);
 
   // Răspuns repetat: cel de pe scenă și toate cele identice din tabel reacționează în același timp.
   const now = Math.floor((t - intro) / single), stage = rows[now], jn = (t - intro) / single - now;
-  const echo = stage?.key && rows.slice(0, now).some((r) => r.key === stage.key) ? curve(0.2, 0.3, jn) * (1 - curve(0.58, 0.7, jn)) : 0;
-  const points = (r) => (v.bump ? Math.round(mix(v.bump.from[r.id] ?? r.pts, r.pts, ease(v.bump.k))) : r.pts);
-  let num = 0;
+  const twins = stage?.key ? rows.slice(0, now).filter((r) => r.key === stage.key).length : 0;
+  const { bump } = v, change = (r) => (bump && bump.from[r.id] !== undefined ? r.pts - bump.from[r.id] : 0);
+  const points = (i) => (change(rows[i]) ? Math.round(mix(bump.from[rows[i].id], rows[i].pts, ease(bump.k))) : shownPoints(v, i, t));
+  // Bonusul: singurul corect iese din tabel în mijlocul scenei, își primește coroana, apoi se întoarce la loc.
+  const lone = v.bonus ? rows.findIndex((r) => r.pts === 20) : -1, bk = lone < 0 ? 0 : (t - final) / REVEAL.bonus;
+  const fly = curve(0, 0.2, bk) * (1 - curve(0.8, 1, bk));
+  let num = 0, encore = null;
 
   for (let i = 0; i < n; i++) {
     const r = rows[i], u = (t - intro) / single - i;
     if (u < 0) break;
-    const j = clamp(u), appear = curve(0, 0.12, j), introPop = pop(j / 0.18), dock = curve(0.655, 1, j), out = 1 - dock, ptsIn = curve(0.21, 0.32, j), bg = curve(0.73, 0.98, j);
+    const j = clamp(u), appear = curve(0, 0.12, j), introPop = pop(j / 0.18), ptsIn = curve(0.21, 0.32, j), bg = curve(0.73, 0.98, j);
+    // Fiecare piesă are drumul ei spre rând: personajul pleacă primul, iar timpul și punctele urcă ultimele, ca să nu treacă prin răspuns.
+    const dock = curve(0.655, 1, j), av = curve(0.655, 0.86, j), a = curve(0.655, 0.9, j), my = curve(0.7, 0.97, j), out = 1 - dock;
     const hh = mix(len, full, finish), yy = TOP + hh * (i + 0.5), endY = TOP + len * i;
     const center = Math.max(TOP + 248 * fit, endY + (n > 5 ? 118 : 140) * Math.min(1, fit)), roomy = clamp((hh - 39) / 17);
     if (j >= 0.84) num++;
-    const muted = r.status === "empty", doubt = unsure(r), col = doubt ? orange : TINT[r.char], solo = r.pts === 20;
-    const same = echo && r.key === stage.key ? echo : 0, hop = same * Math.abs(Math.sin(jn * 22));
-    const changed = v.bump && v.bump.from[r.id] !== r.pts ? Math.sin(Math.PI * clamp(v.bump.k)) : 0, pts = points(r);
+    const muted = r.status === "empty", doubt = unsure(r), col = doubt ? orange : TINT[r.char], pts = points(i), diff = change(r);
 
+    const echo = twins && i <= now && r.key === stage.key, first = echo && twins === 1 && i < now;
+    const same = echo ? curve(0.2, 0.3, jn) * (1 - (i < now ? curve(0.76, 0.9, jn) : curve(0.54, 0.64, jn))) : 0;
+    const startled = echo && jn > 0.22 && jn < (twins > 1 ? 0.62 : 0.42);
+    // De la al treilea încolo sar toți, unul după altul; la primul duplicat, o singură tresărire și apoi dezamăgirea.
+    const beat = !echo ? 0 : twins > 1 ? (jn - 0.22 - (now - i) * 0.025) / 0.19 : (jn - 0.22) / 0.2;
+    let hop = beat > 0 && beat < (twins > 1 ? 2 : 1) ? Math.abs(Math.sin(Math.PI * beat)) : 0;
+    const down = first ? curve(0.46, 0.58, jn) * (1 - curve(0.84, 1, jn)) : 0;
+    const swing = bump ? Math.sin(Math.PI * clamp(bump.k)) : 0;
+    if (diff > 0) hop = Math.abs(Math.sin(2 * Math.PI * clamp(bump.k)));
+
+    alpha(i === lone ? 1 : 1 - 0.86 * fly);
     if (bg > 0) {
       alpha(bg); rect(0, yy - hh / 2 + 1, W, hh - 2, r.id === v.me ? "#29231c" : "#1c1c19");
       if (same && i < now) { alpha(same); polygon([57, yy - hh / 2 + 1, W, yy - hh / 2 + 1, W, yy + hh / 2 - 1, 50, yy + hh / 2 - 1], paper); end(); }
-      if (changed) { alpha(changed * 0.35); rect(0, yy - hh / 2 + 1, W, hh - 2, paper); end(); }
+      if (diff) { alpha(swing * 0.35); rect(0, yy - hh / 2 + 1, W, hh - 2, paper); end(); }
       if (r.id === v.me) polygon([0, yy - hh / 2, 6, yy - hh / 2, 3, yy + hh / 2, 0, yy + hh / 2], orange);
       polygon([336, yy - hh / 2 + 1, 390, yy - hh / 2 + 1, 390, yy + hh / 2 - 1, 326, yy + hh / 2 - 1], doubt ? orange : pts >= 20 ? gold : pts > 5 ? lime : pts ? "#373733" : "#232320");
       end();
     }
 
     alpha(appear);
-    const cx = 195, cy = center - 85 * sc;
-    if (out > 0.001) {
-      alpha(1 - dock); const b = curve(0.05, 0.2, j) * (1 - curve(0.38, 0.6, j));
-      alpha(b * 0.86); burst(cx, center - 84 * sc, sc * (solo ? 1.12 : 0.94), solo ? gold : col, j); end();
-      if (solo) confetti(cx, cy, sc, (j - 0.33) / 0.42, TINT[r.char]);
-      space(mix(cx, 151, dock), mix(center + 36 * sc, yy + 8, dock), mix(sc, 0.77, dock) * (1 + 0.05 * hop), -0.036 * out);
-      const sw = 315 * introPop;
-      alpha(1 - curve(0.68, 0.94, j)); band(0, 4, sw, 58 * introPop, 13, same ? ink : TINT[r.char]); band(0, 0, sw, 58 * introPop, 13, muted ? "#333330" : doubt ? orange : paper); end(); end(); end();
+    const cx = 195, cy = center - 85 * sc, flash = same > 0.5 && i < now;
+    if (av < 1) { alpha(curve(0.05, 0.2, j) * (1 - curve(0.38, 0.6, j)) * 0.86); burst(cx, center - 84 * sc, sc * 0.94, col, j); end(); }
+
+    // Răspunsul și cardul lui se mișcă împreună, deci textul nu poate ieși de pe card.
+    const answer = r.answer || "Fără răspuns", split = lines(answer), long = split.length > 1;
+    const small = mix(16, 19, roomy), sz = mix((muted ? 23 : 33) * sc, small, a), room = mix(274 * sc, slim ? 106 : 176, a), card = 1 - curve(0.66, 0.8, j);
+    const wide = Math.min(room, (widthOf(answer, "A", -23) * sz) / EM), shape = mix(sc, 0.6, a) * (1 + 0.05 * hop);
+    space(mix(cx, slim ? 136 : 61, a) + Math.sin(Math.PI * a) * 25, mix(center + 36 * sc, yy + (slim ? 0 : mix(8, 11, roomy)), a), 1, -0.036 * (1 - a));
+    if (card > 0) {
+      const mid = 0.5 * a * wide, w = Math.max(315 * shape, wide + 40 * shape) * introPop, h = 58 * shape * introPop;
+      alpha(card); band(mid, 4 * shape, w, h, 13 * shape, same ? ink : TINT[r.char]); band(mid, 0, w, h, 13 * shape, muted ? "#333330" : doubt ? orange : paper); end();
     }
+    const onCard = card > 0.5, tone = flash ? ink : onCard ? (muted ? paper : ink) : muted ? gray : doubt ? orange : paper;
+    if (long && a < 1) {
+      const fits = Math.min(24, Math.max(12, (274 * EM) / Math.max(...split.map((x) => widthOf(x, "A", -23))))) * sc;
+      const k2 = shape / sc; alpha(1 - curve(0.2, 0.5, a)); split.forEach((x, k) => text(x, 0.5 * a * wide, (k ? 12 : -12) * shape, fits * k2, tone, "A", 274 * shape, 0.5, -23)); end();
+    }
+    alpha(long ? curve(0.45, 0.8, a) : 1); text(answer, 0, 0, long ? small : sz, tone, "A", long ? (slim ? 106 : 176) : room, long ? 0 : 0.5 * (1 - a), -23, long ? 0.6 : mix(0.36, 0.6, a)); end();
+    end();
 
-    const jump = (solo ? Math.abs(Math.sin(curve(0.3, 0.62, j) * Math.PI * 2)) * 16 * sc : 0) + hop * mix(10 * sc, hh * 0.12, dock);
-    const bob = Math.sin(j * 6.28) * 2 * sc - jump, size = mix(89 * sc * introPop, Math.min(42, hh * 0.68), dock);
-    const ax = mix(cx, 33, dock), ay = mix(cy + bob, yy + (solo ? 3 * dock : 0) - jump * dock, dock);
-    const wobble = doubt ? Math.sin(j * 25) * 0.09 * out : 0;
-    avatar(r.char, ax, ay, solo ? mix(size, size * 0.88, dock) : size, same > 0.35 ? 3 : muted ? -1 : j < 0.23 ? 0 : smileOf(r), Math.max(0, 1 - Math.abs(j - 0.48) / 0.048), out * (-0.09 + 0.13 * appear) + wobble, solo ? clamp((j - 0.26) / 0.16) : 0);
+    const sink = wrong(r) ? curve(0.3, 0.46, j) : 0, lift = hop * mix(13 * sc, hh * 0.16, av);
+    const crowned = r.pts === 20 ? (i === lone ? clamp((bk - 0.28) / 0.16) : diff ? clamp(bump.k / 0.4) : 1) : diff && bump.from[r.id] === 20 ? 1 - clamp(bump.k / 0.4) : 0;
+    const size = mix(89 * sc * introPop, Math.min(42, hh * 0.68), av) * (1 - 0.12 * Math.min(1, crowned) * av);
+    const ax = mix(cx, 33, av), ay = mix(cy + Math.sin(j * 6.28) * 2 * sc + 5 * sc * sink, yy + 3 * crowned, av) - lift;
+    const face = j < 0.23 && av === 0 ? { smile: 0 } : { ...rest(r, pts) };
+    face.blink = wrong(r) ? sink : Math.max(0, 1 - Math.abs(j - 0.48) / 0.048);
+    face.squash = 0.1 * sink - 0.12 * hop;
+    // Fără răspuns: se uită stânjenit dintr-o parte în alta.
+    if (muted) face.look = [Math.cos(curve(0.3, 0.6, j) * Math.PI) * -0.95, 0.5];
+    if (startled) Object.assign(face, { smile: 3, blink: 0 });
+    else if (down) Object.assign(face, { smile: -1, blink: 0.45 * down, look: [0, 0.9 * down], squash: 0.17 * down });
+    if (diff < 0) Object.assign(face, { smile: -1, blink: swing, squash: 0.28 * swing });
+    face.rot = (1 - av) * (-0.09 + 0.13 * appear) + (doubt ? Math.sin(j * 25) * 0.09 * out : 0) + (muted ? Math.sin(j * 9) * 0.04 * out : 0);
+    face.crown = crowned;
+    if (i === lone && fly > 0) encore = { r, pts, face, ax, ay, size };
+    else avatar(r.char, ax, ay, size, face);
+    if (diff > 0 && r.pts === 20) confetti(ax, ay, 0.6, bump.k, TINT[r.char]);
 
-    const mark = pop((j - 0.2) / 0.16) * (j > 0.2 ? 1 : 0);
+    const mark = j > 0.2 ? pop((j - 0.2) / 0.16) : 0;
     if (doubt) {
-      badge("?", ax + size * mix(0.52, -0.46, dock), ay - size * 0.42, mix(30 * sc, 15, dock) * mark, orange, Math.sin(j * 20) * 0.3 * out + 0.12);
+      badge("?", ax + size * mix(0.52, -0.46, av), ay - size * 0.42, mix(30 * sc, 15, av) * mark, orange, Math.sin(j * 20) * 0.3 * out + 0.12);
       if (out > 0.3) for (const side of [-1, 1]) { alpha((out - 0.3) * mark); text("?", cx + side * (88 + 6 * Math.sin(j * 14 + side)) * sc, cy + (side * 14 - 8 * j) * sc, (side < 0 ? 38 : 26) * sc, orange); end(); }
     }
-    if (same) badge("=", ax - size * 0.48, ay - size * 0.4, mix(30 * sc, 17, dock) * same, i < now ? lime : paper);
+    if (same) badge("=", ax - size * 0.48, ay - size * 0.4, mix(30 * sc, 17, av) * same, i < now ? lime : paper);
 
-    const flash = same > 0.5 && i < now;
-    space(mix(cx, slim ? 58 : 61, dock), mix(center - sc * 15, yy - (slim ? 0 : mix(8, 10, roomy)), dock), 1);
-    text(r.name, 0, 0, mix(22 * sc, mix(12, 14, roomy), dock), flash ? ink : TINT[r.char], "C", mix(220, slim ? 70 : 120, dock), 0.5 * out); end();
-    if (!muted) {
-      const tx = mix(155, 284, dock), ty = mix(center + 96 * sc, yy, dock), when = `${(r.ms / 1000).toFixed(1).replace(".", ",")} s`;
-      alpha(ptsIn);
-      if (i) { alpha(1 - dock); watch(tx - 37 * sc, ty, 16 * sc, gray); end(); }
-      else bolt(mix(155 - 42 * sc, 252, dock), ty, mix(27 * sc, 15, dock) * pop((j - 0.24) / 0.2) * (j > 0.24 ? 1 : 0), Math.sin(j * 18) * 0.2 * out);
-      text(when, tx, ty, mix(16 * sc, 13, dock), flash ? ink : dock > 0.8 ? gray : paper, "B", mix(67, 48, dock)); end();
-    }
-    space(mix(cx, slim ? 136 : 61, dock) + Math.sin(Math.PI * dock) * 25, mix(center + 36 * sc, yy + (slim ? 0 : mix(8, 11, roomy)), dock), 1 + 0.05 * hop * out, -0.036 * out);
-    text(r.answer || "Fără răspuns", 0, 0, mix((muted ? 23 : 33) * sc, mix(16, 19, roomy), dock), flash ? ink : dock > 0.33 ? (muted ? gray : doubt ? orange : paper) : muted ? paper : ink, "A", mix(274 * sc, slim ? 106 : 176, dock), 0.5 * out, -23); end();
-
+    space(mix(cx, slim ? 58 : 61, a), mix(center - sc * 15, yy - (slim ? 0 : mix(8, 10, roomy)), a), 1);
+    text(r.name, 0, 0, mix(22 * sc, mix(12, 14, roomy), a), flash ? ink : TINT[r.char], "C", mix(220, slim ? 70 : 120, a), 0.5 * (1 - a)); end();
     alpha(ptsIn);
-    const sx = mix(muted ? cx : 242, 359, dock), sy = mix(center + 96 * sc, yy, dock), chip = doubt ? orange : !r.pts ? "#282824" : solo ? gold : lime;
-    if (out > 0) { alpha(out); band(sx, sy, 78 * sc, 32 * sc, 7, chip); end(); }
-    text(pts ? `+${pts}` : doubt ? "0?" : "0", sx, sy, mix(20 * sc, mix(16, 19, roomy), dock) * (1 + 0.45 * changed), dock > 0.58 ? (pts > 5 || doubt ? ink : !pts ? gray : paper) : r.pts || doubt ? ink : gray, "A", 54); end();
-    end();
+    const ty = mix(center + 96 * sc, yy, my);
+    if (!muted) {
+      const tx = mix(155, 284, av), when = `${(r.ms / 1000).toFixed(1).replace(".", ",")} s`;
+      if (i) { alpha(1 - av); watch(tx - 37 * sc, ty, 16 * sc, gray); end(); }
+      else bolt(mix(155 - 42 * sc, 252, av), ty, j > 0.24 ? mix(27 * sc, 15, av) * pop((j - 0.24) / 0.2) : 0, Math.sin(j * 18) * 0.2 * out);
+      text(when, tx, ty, mix(16 * sc, 13, av), flash ? ink : my > 0.8 ? gray : paper, "B", mix(67, 48, av));
+    }
+    const sx = mix(muted ? cx : 242, 359, av), docked = my > 0.6;
+    if (my < 1) { alpha(1 - my); band(sx, ty, 78 * sc, 32 * sc, 7, doubt ? orange : pts ? lime : "#282824"); end(); }
+    const pulse = first ? Math.sin(Math.PI * clamp((jn - 0.4) / 0.2)) : diff ? swing : 0;
+    text(pts ? `+${pts}` : doubt ? "0?" : "0", sx, ty, mix(20 * sc, mix(16, 19, roomy), my) * (1 + 0.45 * pulse), docked ? (pts > 5 || doubt ? ink : !pts ? gray : paper) : pts || doubt ? ink : gray, "A", 54);
+    end(); end(); end();
   }
+
+  if (encore) {
+    const { r, pts, face, ax, ay, size } = encore, s = Math.min(1, fit), ex = 195, ey = TOP + 205 * fit, joy = Math.abs(Math.sin(Math.PI * 2 * clamp((bk - 0.42) / 0.4)));
+    alpha(fly); burst(ex, ey, 1.7 * s, gold, bk); end();
+    avatar(r.char, mix(ax, ex, fly), mix(ay, ey - joy * 20 * s, fly), mix(size, 150 * s, fly), { ...face, squash: -0.1 * joy, rot: 0.06 * Math.sin(bk * 12) * fly });
+    alpha(fly * curve(0.2, 0.3, bk));
+    text(r.name, ex, ey + 103 * s, 24 * s, TINT[r.char], "C", 260);
+    const big = 1 + 0.3 * Math.sin(Math.PI * clamp((bk - 0.42) / 0.24));
+    band(ex, ey + 149 * s, 138 * s * big, 56 * s * big, 13, pts > 10 ? gold : lime); text(`+${pts}`, ex, ey + 149 * s, 36 * s * big, ink, "A", 120);
+    alpha(curve(0.4, 0.5, bk)); text("SINGURUL CORECT", ex, ey + 197 * s, 17 * s, gold, "C", 300, 0.5, 40); end(); end();
+  }
+  if (lone >= 0) confetti(195, TOP + 205 * fit, 1.25, (bk - 0.42) / 0.9, TINT[rows[lone].char]);
 
   const mine = rows.find((r) => r.id === v.me);
   if (finish > 0) {
     const top = TOP + full * n, bottom = foot - (v.hint ? 26 : 4), mid = (top + bottom) / 2 + (1 - finish) * 8, big = bottom - top > 84;
     alpha(finish);
     if (mine) {
-      const pts = points(mine), sum = pts ? `+${pts}` : "0", grow = 1 + (v.bump && v.bump.from[v.me] !== mine.pts ? 0.25 * Math.sin(Math.PI * clamp(v.bump.k)) : 0);
-      if (big) { avatar(mine.char, 58, mid, 50, smileOf(mine)); text(mine.name, 97, mid - 13, 17, TINT[mine.char], "C", 160, 0); text("Punctele tale", 97, mid + 11, 15, paper, "B", 180, 0); }
+      const pts = points(rows.indexOf(mine)), sum = pts ? `+${pts}` : "0", grow = 1 + (change(mine) ? 0.25 * Math.sin(Math.PI * clamp(bump.k)) : 0);
+      if (big) { avatar(mine.char, 58, mid, 50, rest(mine, pts)); text(mine.name, 97, mid - 13, 17, TINT[mine.char], "C", 160, 0); text("Punctele tale", 97, mid + 11, 15, paper, "B", 180, 0); }
       else text("Punctele tale", 18, mid, 16, paper, "C", 230, 0);
       text(sum, 366, mid, (big ? 48 : Math.min(31, (bottom - top) * 0.9)) * grow, pts ? lime : gray, "A", 140, 1);
     }
@@ -233,7 +305,7 @@ export function drawReveal(target, v, t, H, leave = 0) {
   }
   end(); end();
 
-  if (t < final + 0.34) {
+  if (t < over + 0.34) {
     text("Răspunsuri", 18, foot + 32, 14, gray, "B", 114, 0);
     const d = n > 5 ? 13 : 19;
     for (let i = 0; i < n; i++) { const p = curve(0.66, 0.95, (t - intro) / single - i); space(195 + (i - (n - 1) / 2) * d, foot + 32, 1); band(0, 0, d - 3, 10, 2, p ? TINT[rows[i].char] : "#3a3a35"); end(); }
