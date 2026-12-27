@@ -5,7 +5,8 @@ import {
 } from "../public/shared/rules.js";
 import { pickLetter, scoreCells, scoreRound } from "./scoring.js";
 
-const STARTING_MS = 2500;
+const STARTING_MS = 2100; // literele se rotesc pe ecran
+export const REVEAL_MS = 1100; // litera extrasă se vede pe tot ecranul; cronometrul pornește după
 const COLLECT_MS = 2000; // cât așteptăm răspunsurile finale de la telefoane
 const VOTE_MS = 15_000;
 const HOST_OFFLINE_MS = 30_000; // tot atât așteptăm un deconectat la „Gata”
@@ -68,6 +69,7 @@ export function join(room, token, rawName, now) {
   const taken = active(room).filter((p) => p !== player).map((p) => p.name);
   player.name = name;
   for (let i = 2; taken.includes(player.name); i++) player.name = `${name} ${i}`;
+  player.char = pickCharacter(room, player);
   player.left = false;
   player.offlineSince = null;
   if (!byId(room, room.host)) room.host = player.id;
@@ -152,7 +154,7 @@ function finishRound(room) {
   room.results = {
     letter: room.letter,
     stoppedBy: byId(room, room.stoppedBy)?.name ?? null,
-    players: active(room).filter((p) => p.id in totals).map(({ id, name }) => ({ id, name, total: 0 })),
+    players: active(room).filter((p) => p.id in totals).map(({ id, name, char }) => ({ id, name, char, total: 0 })),
     cells,
   };
   settle(room);
@@ -172,8 +174,8 @@ function settle(room) {
     p.total = totals[p.id];
   }
   const sorted = room.players.filter((p) => !p.left || inResults(room, p.id)).sort((a, b) => b.score - a.score);
-  room.standings = sorted.map(({ id, name, score }) => ({
-    id, name, score, rank: 1 + sorted.filter((x) => x.score > score).length,
+  room.standings = sorted.map(({ id, name, char, score }) => ({
+    id, name, char, score, rank: 1 + sorted.filter((x) => x.score > score).length,
   }));
 }
 
@@ -228,6 +230,14 @@ function advanceIfReady(room, now) {
   return !waiting && !advance(room, now)?.error;
 }
 
+/** Personajul (0–9) rămâne al jucătorului și după ce iese, cât timp mai sunt altele libere. */
+function pickCharacter(room, player) {
+  const free = (list) => [...Array(MAX_PLAYERS).keys()].filter((c) => !list.some((p) => p !== player && p.char === c));
+  const now = free(active(room));
+  if (now.includes(player.char)) return player.char;
+  return free(room.players)[0] ?? now[0];
+}
+
 /** Aplică tot ce a expirat până la `now`. Întoarce true dacă s-a schimbat ceva. */
 export function tick(room, now) {
   let changed = false;
@@ -235,8 +245,8 @@ export function tick(room, now) {
     changed = true;
     if (room.phase === "starting") {
       room.phase = "playing";
-      room.startedAt = now;
-      room.deadline = room.settings.seconds ? now + room.settings.seconds * 1000 : null;
+      room.startedAt = now + REVEAL_MS;
+      room.deadline = room.settings.seconds ? room.startedAt + room.settings.seconds * 1000 : null;
     } else if (room.phase === "collecting") finishRound(room);
     else if (room.phase === "results") runVotes(room, now);
     else collect(room, now);
@@ -370,6 +380,7 @@ export function publicState(room, now) {
     players: active(room).map((p) => ({
       id: p.id,
       name: p.name,
+      char: p.char,
       score: p.score,
       online: p.offlineSince == null,
       inRound: p.id in room.answers,

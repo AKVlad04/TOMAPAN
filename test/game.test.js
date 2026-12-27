@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { command, createRoom, join, leave, publicState, setOffline, tick } from "../src/game.js";
+import { REVEAL_MS, command, createRoom, join, leave, publicState, setOffline, tick } from "../src/game.js";
 import { pickLetter, scoreRound } from "../src/scoring.js";
 import { check } from "../src/validation.js";
 import { stopRule } from "../public/shared/rules.js";
@@ -15,7 +15,7 @@ function playing(n, settings = {}) {
   for (let i = 1; i <= n; i++) join(room, token(i), `J${i}`, 0);
   command(room, "p1", { t: "settings", seq: 0, settings }, 0);
   command(room, "p1", { t: "start", seq: 0 }, 1000);
-  tick(room, 10_000);
+  tick(room, 10_000 - REVEAL_MS);
   assert.equal(room.phase, "playing");
   return room;
 }
@@ -270,4 +270,26 @@ test("starea publică nu conține răspunsuri, tokenuri sau litera înainte de s
   assert.ok(!json.includes("SecretulMeu") && !json.includes(token(1)));
   room.phase = "starting";
   assert.equal(publicState(room, 0).letter, null);
+});
+
+test("personaje distincte, păstrate la reconectare, revanșă și revenire", () => {
+  const room = createRoom("ABCDEF", 0);
+  for (let i = 1; i <= 10; i++) join(room, token(i), `J${i}`, 0);
+  const chars = () => Object.fromEntries(publicState(room, 0).players.map((p) => [p.id, p.char]));
+  const first = chars();
+  assert.equal(new Set(Object.values(first)).size, 10);
+  setOffline(room, "p4", 1);
+  join(room, token(4), "J4", 2);
+  assert.deepEqual(chars(), first);
+
+  // Cel plecat cu puncte își regăsește personajul, dacă nu l-a luat altcineva între timp.
+  room.players[3].score = 5;
+  leave(room, "p4", 3);
+  join(room, token(4), "J4", 4);
+  assert.deepEqual(chars(), first);
+  leave(room, "p4", 5);
+  join(room, token(11), "J11", 6);
+  leave(room, "p1", 7);
+  join(room, token(4), "J4", 8);
+  assert.equal(new Set(Object.values(chars())).size, 10);
 });

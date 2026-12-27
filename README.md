@@ -22,7 +22,8 @@ Pe calculator: `http://localhost:8787`. Pentru telefoane din aceeași rețea Wi-
 - `src/scoring.js` – punctaj și alegerea literei
 - `src/game.js` – starea camerei, rundele, contestațiile și votul, gazda
 - `src/index.js` – Worker și Durable Objects: `Room` (conexiuni, salvare, alarmă) și `Proposals` (răspunsurile acceptate prin vot, separat de camere; dicționarul nu se modifică singur)
-- `public/` – interfața
+- `public/` – interfața Arcade: `app.js` (ecranele și legătura cu camera), `ui.js` (tranziții, tastatură), `art.js` (logo, personaje, iconițe), `net.js` (reconectare)
+- `design/m4/` – prototipurile vizuale, separate de joc
 - `data/dictionary.json` – dicționarul, folosit doar pe server (generat, nu se editează)
 - `data/dictionary.tsv` – același dicționar, cu sursa fiecărei entități; licențele sunt în `data/SOURCES.md`
 

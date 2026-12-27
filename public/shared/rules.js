@@ -1,13 +1,13 @@
 // Regulile comune serverului și interfeței. Listele de aici sunt configurarea jocului.
 
 export const CATEGORIES = [
-  { id: "tari", label: "Țări" },
-  { id: "orase", label: "Orașe" },
-  { id: "munti", label: "Munți" },
-  { id: "ape", label: "Ape" },
-  { id: "plante", label: "Plante" },
-  { id: "animale", label: "Animale" },
-  { id: "nume", label: "Nume" },
+  { id: "tari", label: "Țări", one: "Țară" },
+  { id: "orase", label: "Orașe", one: "Oraș" },
+  { id: "munti", label: "Munți", one: "Munte" },
+  { id: "ape", label: "Ape", one: "Apă" },
+  { id: "plante", label: "Plante", one: "Plantă" },
+  { id: "animale", label: "Animale", one: "Animal" },
+  { id: "nume", label: "Nume", one: "Nume" },
 ];
 
 export const LETTERS = {
