@@ -238,3 +238,9 @@ dialog p{padding:44px 22px 26px;font-size:24px;font-weight:900;font-stretch:115%
 
 /* podium: profilul și adăugarea, direct pe personaj */
 .tap{position:absolute;inset:0}.plus{position:absolute;right:0;top:-6px;width:44px;height:44px;display:grid;place-items:center;background:#fff;color:var(--ink);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}.plus .ico{width:18px;height:18px}.fans li{position:relative}.fans .plus{right:-3px;top:-8px;transform:scale(.8)}.k0 .plus{right:4px}
+
+/* M8: finalul de partidă, bonusul seriei și celelalte jocuri din statistici */
+.alt{flex:none;position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:10px;height:54px;background:#ffd21a;color:var(--ink);font-size:19px;font-weight:900;font-stretch:115%}.alt .ico{width:17px;height:17px}
+.foc{display:block;font:900 14px/1 Archivo;padding:2px 0 0 20px;background:url(/img/obj/flacara.webp) 4px 50%/auto 15px no-repeat}.p0 .foc{color:#ffd21a}
+.s-draw p{text-align:center;line-height:1.15}
+.alte{padding-bottom:20px}.alte li{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 10px;padding:14px 18px 15px;margin-top:3px;background:var(--coal)}.alte h3{grid-column:1/-1;font-size:20px;font-stretch:115%}.alte h3 small{float:right;font-size:14px;font-weight:600;font-stretch:100%;color:#d8d8cf;line-height:1.7}.alte b{display:block;font-size:27px;line-height:1.05}.alte span{font-size:13.5px;color:#d8d8cf}

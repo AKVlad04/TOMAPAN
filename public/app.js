@@ -10,9 +10,12 @@ import { socialKit } from "./social.js";
 import { factsOf, forget, statsScreens } from "./stats.js";
 import { keepUpdated } from "./pwa.js";
 import * as classic from "./games/classic.js";
+import * as fulger from "./games/fulger.js";
+import * as unic from "./games/unic.js";
+import * as maraton from "./games/maraton.js";
 
 /** Interfața fiecărui joc jucabil: `create(kit)` face ecranele partidei, `OPTIONS` și `summary` descriu regulile alese de gazdă. */
-const UI = { classic };
+const UI = { classic, fulger, unic, maraton };
 
 let net = null;
 let me = null;
@@ -21,17 +24,17 @@ let hello = null; // răspunsul camerei la intrare, dat jocului odată cu prima 
 let clockOffset = -Infinity; // ora serverului − ora telefonului
 
 // Ce ține doar de acest telefon, nu de cameră.
-let view = "welcome"; // ecranul dinaintea camerei: welcome, home, arcade, card, name, join, create, login, signup, profile, settings, password, stats, game, friends, find
+let view = "welcome"; // ecranul dinaintea camerei: welcome, home, arcade, card, name, join, login, signup, profile, settings, password, stats, game, friends, find
 let intent = null; // ce urmează după nume: { code } sau { create: true }
 let creating = false;
 let card = "classic"; // jocul din prezentarea deschisă
-let pick = null; // jocul camerei care se pregătește; null = se alege în lobby
-let rules = null; // regulile lui
+let pick = null; // jocul ale cărui reguli se aleg în prezentare
+let rules = null; // regulile alese
 let newRoom = false; // camera tocmai creată primește regulile alese la primul mesaj
 let choosing = false; // jucătorul își schimbă personajul din lobby
 let introduced = false; // introducerea se vede o singură dată la o deschidere
 let fresh = false; // cont abia creat: urmează alegerea personajului
-let scrolled = 0; // cât era derulat Arcade
+let scrolled = 0; // cât era derulată lista de jocuri
 let waitTimer = null;
 let offline = false; // serverul nu răspunde; se vede doar când nu suntem deja într-o cameră
 
@@ -140,10 +143,9 @@ app.addEventListener("click", (e) => {
   if (at(".about")) $("#about").showModal();
   if (at(".guest")) { remember(); show("home"); }
   if (at("[data-tap]")) tap($(".g", at("[data-tap]")));
-  const go = at("[data-view]"), game = at("[data-card]"), create = at("[data-new]");
+  const go = at("[data-view]"), game = at("[data-card]");
   if (go) { if (go.dataset.view === "home") intent = null; show(go.dataset.view); }
   if (game) { card = game.dataset.card; show("card"); }
-  if (create) { pick = create.dataset.new || null; rules = pick && defaults(pick); begin({ create: true }); }
 });
 
 // ---------- intrare și ieșire ----------
@@ -156,7 +158,7 @@ async function begin(next) {
   intent = next;
   await loaded;
   if (!myself().name) return show("name");
-  if (next.create) return show("create");
+  if (next.create) return openRoom();
   enter(next.code);
 }
 
@@ -187,7 +189,7 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 2, token, name: myself().name, look: user ? { char: user.char } : look },
+    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 3, token, name: myself().name, look: user ? { char: user.char } : look },
     onMessage,
     onOnline: (ok) => {
       lost = !ok && Boolean(state);
@@ -265,7 +267,7 @@ const send = (t, extra) => {
 
 /** Partida fiecărui joc, cu ecranele și starea ei de pe telefon. */
 const games = Object.fromEntries(Object.entries(UI).map(([mode, ui]) => [mode, ui.create({
-  send, note, ask, route, exitRoom, serverNow, self, isHost, nameOf, social, user: () => user, post: (msg) => net?.send(msg),
+  send, note, ask, route, exitRoom, changeGame, serverNow, self, isHost, nameOf, social, user: () => user, post: (msg) => net?.send(msg),
 })]));
 
 document.addEventListener("visibilitychange", () => { if (document.hidden) games[state?.mode]?.save(); });
@@ -273,13 +275,13 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) games
 // ---------- ce ecran se vede ----------
 
 /** Cât de adânc e un ecran: spre unul mai puțin adânc se merge înapoi. */
-const DEPTH = { welcome: 0, home: 1, arcade: 2, join: 2, profile: 2, login: 2, signup: 2, create: 3, card: 3, friends: 3, settings: 3, find: 4, password: 4, lobby: 5, name: 6 };
+const DEPTH = { welcome: 0, home: 1, arcade: 2, join: 2, profile: 2, login: 2, signup: 2, card: 3, friends: 3, settings: 3, find: 4, password: 4, lobby: 5, name: 6 };
 function turn(old, now, done) {
   if (![old, now].every((x) => x.el.classList.contains("ecran"))) return false;
   const opening = now.name === "card";
-  if (opening !== (old.name === "card") && ["home", "arcade"].includes(opening ? old.name : now.name) && morph(old.el, now.el, card, opening, done)) return true;
+  if (opening !== (old.name === "card") && (opening ? old : now).name === "arcade" && morph(old.el, now.el, card, opening, done)) return true;
   // După nume se merge mai departe, chiar dacă ecranul următor stă, de obicei, mai sus.
-  const onward = old.id === "name:" && ["create", "lobby", "wait"].includes(now.name);
+  const onward = old.id === "name:" && ["lobby", "wait"].includes(now.name);
   wipe(old.el, now.el, done, !onward && DEPTH[now.name] < DEPTH[old.name]);
   return true;
 }
@@ -308,11 +310,11 @@ function route() {
 // ---------- bucăți comune ----------
 
 /** Rândul cu jocul camerei; atins, deschide lista de jocuri. */
-const slot = (mode, { sub = mode ? about(mode) : "Alegi acum sau din cameră.", extra = "" } = {}) => (mode ? band(mode, { attr: "data-pick", sub, extra })
+const slot = (mode, { sub = about(mode), extra = "" }) => (mode ? band(mode, { attr: "data-pick", sub, extra })
   : `<button class="banda" type="button" data-pick style="--c:#fff"><span class="fata"><span class="txt"><b class="tt">Niciun joc încă</b><small>${esc(sub)}</small></span><img src="/img/obj/intrebare.webp" alt="">${extra}</span></button>`);
 
 /** Regulile pe care le poate schimba gazda, cu valorile alese apăsate. */
-const options = (mode, values) => Object.entries(UI[mode].OPTIONS).map(([k, { name, text }]) => `<div class="setare" role="group" aria-label="${name}"><span>${name}</span><div>${GAMES[mode].settings[k].options.map((v) => `<button type="button" data-set="${k}" data-v="${v}" aria-pressed="${values[k] === v}">${text(v)}</button>`).join("")}</div></div>`).join("");
+const options = (mode, values) => Object.entries(UI[mode].OPTIONS).map(([k, { name, text }]) => `<div class="setare${GAMES[mode].settings[k].options.length > 7 ? " multe" : ""}" role="group" aria-label="${name}"><span>${name}</span><div>${GAMES[mode].settings[k].options.map((v) => `<button type="button" data-set="${k}" data-v="${v}" aria-pressed="${values[k] === v}">${text(v)}</button>`).join("")}</div></div>`).join("");
 const valueOf = (b, mode) => GAMES[mode].settings[b.dataset.set].options.find((v) => String(v) === b.dataset.v);
 
 let choose = null; // ce se întâmplă cu jocul ales din listă
@@ -320,6 +322,8 @@ function gamesSheet(current, then) {
   choose = then;
   openSheet(() => `${sheetHead("Alege jocul")}<div class="curge lista">${Object.keys(GAMES).map((mode, i) => band(mode, { attr: `data-put="${mode}" aria-pressed="${mode === current}" ${playable(mode) ? "" : "disabled"}`, sub: playable(mode) ? about(mode) : "În curând", soon: false, lazy: i > 6, extra: mode === current ? `<span class="ales">${ICON.check}</span>` : "" })).join("")}</div>`, "Alege jocul", "foaie");
 }
+/** Gazda schimbă jocul, din lobby sau după podium; camera și jucătorii rămân. */
+function changeGame() { gamesSheet(state.mode, (mode) => { if (mode !== state.mode || state.phase !== "lobby") send("mode", { mode }); }); }
 /** Regulile jocului din lobby: gazda le schimbă, ceilalți le citesc. */
 function rulesSheet() {
   if (!state.mode) return note(isHost() ? "Alege întâi un joc." : "Gazda nu a ales încă un joc.");
@@ -474,9 +478,8 @@ const own = {
 
   home(ctx) {
     ctx.el.innerHTML = `<div class="acasa"><header class="cap"><button class="eu"></button><span class="sigla">${smallLogo()}</span><button class="ic pals">${ICON.friends}<span class="nr"></span></button><button class="ic" data-view="settings" aria-label="Setări">${ICON.gear}</button></header>
-      <div class="banda clasic" data-band="classic" style="${colorOf("classic")}"><div class="fata"><button class="plat" data-card="classic" aria-label="${GAMES.classic.name}, vezi regulile"></button><span class="gros" aria-hidden="true">${GAMES.classic.name}</span><img class="il" src="/img/scene/classic.webp" alt=""><button class="joaca" data-new="classic">Joacă${ICON.next}</button></div></div>
-      <button class="banda" style="${on("#c6ff1a")}" data-view="arcade"><span class="fata"><span class="txt"><b class="tt mare1">Arcade</b><small>${Object.keys(GAMES).length - 1} jocuri scurte</small></span><img class="dr" src="/img/scene/arcade.webp" alt=""></span></button>
-      <div class="pereche"><button data-view="join" style="${on("#2f6bff")}"><span class="cu tt">Am un cod<span class="casute">${"<i></i>".repeat(6)}</span></span></button><button data-new="" style="${on("#ff5fa8")}"><span class="cu tt">Creează<br>cameră</span><img class="dr" src="/img/scene/camera.webp" alt=""></button></div>
+      <button class="banda joc-mare" style="${on("#ff6a1a")}" data-view="arcade" aria-label="Joacă: alege jocul"><span class="fata"><b class="gros">Joacă</b><img src="/img/scene/joaca.webp" alt=""><span class="porneste">${ICON.next}</span></span></button>
+      <button class="banda cod" style="${on("#2f6bff")}" data-view="join"><span class="fata"><span class="txt"><b class="tt mare1">Am un cod</b><span class="casute" aria-hidden="true">${"<i></i>".repeat(6)}</span></span><img class="dr" src="/img/scene/cod.webp" alt=""></span></button>
       <button class="banda ultima daily" style="${on("#ffd21a")}"><span class="fata"><span class="txt"><b class="tt mare2">Provocarea<br>zilei</b>${SOON}</span><img class="dr" src="/img/scene/zilnic.webp" alt=""></span></button></div>`;
     const eu = ctx.$(".eu"), pals = ctx.$(".pals"), nr = ctx.$(".nr");
     let drawn = null;
@@ -496,29 +499,36 @@ const own = {
   },
 
   arcade(ctx) {
-    ctx.el.innerHTML = `${head("Arcade", 'data-view="home"')}<div class="curge lista">${Object.keys(GAMES).filter((m) => m !== "classic").map((m, i) => band(m, { cls: i % 2 ? "st" : "", lazy: i > 6 })).join("")}</div>`;
+    ctx.el.innerHTML = `${head("Alege jocul", 'data-view="home"')}<div class="curge lista">${Object.keys(GAMES).map((m, i) => band(m, { cls: i % 2 ? "st" : "", lazy: i > 6 })).join("")}</div>`;
     const list = ctx.$(".lista");
     list.scrollTop = scrolled;
     list.addEventListener("scroll", () => { scrolled = list.scrollTop; }, { passive: true });
   },
 
-  /** Prezentarea unui joc. */
+  /** Prezentarea unui joc; la cele jucabile, și regulile camerei care se deschide de aici. */
   card(ctx) {
-    const mode = card, g = GAMES[mode];
+    const mode = card, g = GAMES[mode], open = playable(mode);
+    if (open && pick !== mode) { pick = mode; rules = defaults(mode); }
     ctx.el.classList.add("joc", "intra-jos");
-    ctx.el.innerHTML = `<div class="coperta" style="${colorOf(mode)}"><button class="inapoi" data-view="${mode === "classic" ? "home" : "arcade"}" aria-label="Înapoi">${ICON.back}</button><h1 class="gros">${g.name.replaceAll(" ", "<br>")}</h1>${sceneOf(mode)}</div>
-      <div class="curge"><div class="fisa" style="--k:${accentOf(mode)}">${playable(mode) ? "" : `<p class="stare3">${SOON}</p>`}<p>${g.long}</p><div class="cifre"><div><b class="tt">${playersOf(g)}</b><span>jucători</span></div><div><b class="tt">${g.minutes} min</b><span>o partidă</span></div></div><ul class="reguli">${g.rules.map((x) => `<li>${x}</li>`).join("")}</ul></div></div>
-      <div class="bara">${playable(mode) ? `<button data-new="${mode}">${label("Creează cameră", "next")}</button>` : '<button disabled>Încă lucrăm la el</button>'}</div>`;
+    ctx.el.innerHTML = `<div class="coperta" style="${colorOf(mode)}"><button class="inapoi" data-view="arcade" aria-label="Înapoi">${ICON.back}</button><h1 class="gros">${g.name.replaceAll(" ", "<br>")}</h1>${sceneOf(mode)}</div>
+      <div class="curge"><div class="fisa" style="--k:${accentOf(mode)}">${open ? "" : `<p class="stare3">${SOON}</p>`}<p>${g.long}</p><div class="cifre"><div><b class="tt">${playersOf(g)}</b><span>jucători</span></div><div><b class="tt">${g.minutes} min</b><span>o partidă</span></div></div>${open ? '<div class="setari"></div>' : ""}<ul class="reguli">${g.rules.map((x) => `<li>${x}</li>`).join("")}</ul></div></div>
+      <div class="bara">${open ? `<button class="ok">${label("Deschide camera", "next")}</button>` : '<button disabled>Încă lucrăm la el</button>'}</div>`;
     ctx.$$(".fisa>*").forEach((e, i) => e.style.setProperty("--i", i));
     const title = ctx.$(".gros"), room = ctx.el.clientWidth - 62, two = g.name.includes(" ");
     let px = Math.min(two ? 46 : 80, ctx.el.clientHeight * 0.1);
     do title.style.fontSize = `${px}px`; while (title.offsetWidth > room && --px > 20);
     ctx.$(".coperta img").style.height = `calc(100% - ${title.offsetHeight + 58}px - var(--sa) - var(--d)*.5)`;
+    if (!open) return;
+    const paint = () => { ctx.$(".setari").innerHTML = options(mode, rules); };
+    ctx.on("click", "[data-set]", (b) => { rules[b.dataset.set] = valueOf(b, mode); paint(); ctx.$(`[data-set="${b.dataset.set}"][aria-pressed=true]`).focus({ preventScroll: true }); });
+    ctx.on("click", ".ok", () => begin({ create: true }));
+    paint();
+    return () => { ctx.$(".ok").disabled = creating; };
   },
 
   /** Numele și personajul: ale invitatului, înainte de cameră, sau ale contului. Din lobby, doar personajul, cu cele ocupate marcate. */
   name(ctx) {
-    const live = Boolean(state), account = !live && user, chosen = fresh, next = live || account ? "Gata" : intent?.code ? `Intră în ${esc(intent.code)}` : intent?.create ? "Continuă" : "Salvează";
+    const live = Boolean(state), account = !live && user, chosen = fresh, next = live || account ? "Gata" : intent?.code ? `Intră în ${esc(intent.code)}` : intent?.create ? "Deschide camera" : "Salvează";
     fresh = false;
     let char = live ? self().char : myself().char ?? Math.floor(Math.random() * CHARACTERS), drawn = char;
     ctx.el.innerHTML = `<form class="tot"><div class="scena" style="${fieldOf(char)}">${head(live || chosen ? "Alege personajul" : account ? "Editează profilul" : "Cine joacă?", live ? 'type="button" data-done' : `type="button" data-view="${account && !chosen ? "profile" : "home"}"`, live || account ? "" : '<button type="button" class="cip" data-view="login">Am cont</button>')}<button type="button" class="sageata st0" data-step="-1" aria-label="Personajul dinainte">${ICON.back}</button>${buddy(char)}<button type="button" class="sageata dr0" data-step="1" aria-label="Personajul următor">${ICON.next}</button></div>
@@ -636,21 +646,6 @@ const own = {
     return paint;
   },
 
-  /** Camera nouă se poate deschide și fără joc: gazda îl alege din lobby. */
-  create(ctx) {
-    ctx.el.innerHTML = `<div class="scena" style="${on("#ff5fa8")}">${head("Cameră nouă", 'data-view="home"')}<img class="usa" src="/img/scene/camera.webp" alt="">${buddy(face0(), { crown: true, look: [0.8, 0], style: "left:27%;--w:min(64cqw,88cqh);bottom:calc(var(--d)*.72 - var(--w)*.075)" })}</div><div class="slot"></div><div class="curge scurt"><div class="setari"></div></div><div class="bara"><button class="ok">${label("Deschide camera", "next")}</button></div>`;
-    const update = () => {
-      ctx.$(".slot").innerHTML = slot(pick);
-      ctx.$(".setari").innerHTML = pick ? options(pick, rules) : "<p>Poți deschide camera fără joc. Vă adunați, apoi alegeți împreună.</p>";
-      ctx.$(".ok").disabled = creating;
-    };
-    ctx.on("click", "[data-pick]", () => gamesSheet(pick, (mode) => { if (mode !== pick) { pick = mode; rules = defaults(mode); } update(); tap(ctx.$(".scena .g")); }));
-    ctx.on("click", "[data-set]", (b) => { rules[b.dataset.set] = valueOf(b, pick); update(); });
-    ctx.on("click", ".ok", openRoom);
-    update();
-    return update;
-  },
-
   lobby(ctx) {
     const { code } = state;
     ctx.el.innerHTML = `${head("Camera", 'data-exit', '<button class="cip rules">Regulile</button>')}<div class="codul"><strong aria-label="Codul camerei ${[...code].join(" ")}">${code.slice(0, 3)}<br>${code.slice(3)}</strong><button class="qr3 pe-alb" aria-label="Mărește codul QR"><img src="/api/rooms/${code}/qr.svg" alt="Cod QR cu linkul camerei" /></button></div>
@@ -748,12 +743,12 @@ const own = {
     ctx.on("click", ".link", invite);
     ctx.on("click", ".call", social.openCall);
     ctx.on("click", ".rules", rulesSheet);
-    ctx.on("click", "[data-pick]", () => (isHost() ? gamesSheet(state.mode, (mode) => { if (mode !== state.mode) send("mode", { mode }); }) : note("Jocul îl alege gazda.")));
+    ctx.on("click", "[data-pick]", () => (isHost() ? changeGame() : note("Jocul îl alege gazda.")));
     ctx.on("click", ".go", () => send("start"));
     let slotDrawn = null, goDrawn = null;
     const update = () => {
       const { mode, players, host } = state, g = GAMES[mode], n = players.length, mine = isHost(), min = g?.players[0], max = g?.players[1];
-      const now = slot(mode, { sub: g ? undefined : mine ? "Alegeți împreună" : `Alege gazda, ${players.find((p) => p.id === host)?.name ?? ""}`, extra: mine ? `<span class="schimba">${mode ? "Schimbă" : "Alege"}</span>` : "" });
+      const now = slot(mode, { sub: g ? about(mode) : mine ? "Alegeți împreună" : `Alege gazda, ${players.find((p) => p.id === host)?.name ?? ""}`, extra: mine ? `<span class="schimba">${mode ? "Schimbă" : "Alege"}</span>` : "" });
       if (slotDrawn !== now) {
         ctx.$(".slot").innerHTML = now;
         if (slotDrawn && !calm) {
@@ -801,7 +796,7 @@ const own = {
 };
 
 /** Ecranele rămase în desenul plat până la M7.3. */
-const flat = statsScreens({ api, show, user: () => user, top, greet, pager, play: () => { pick = "classic"; rules = defaults(pick); begin({ create: true }); } });
+const flat = statsScreens({ api, show, user: () => user, top, greet, pager, play: () => show("arcade") });
 
 async function invite() {
   const url = `${location.origin}/?room=${state.code}`;

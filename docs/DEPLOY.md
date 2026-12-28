@@ -17,7 +17,7 @@ Apoi salvează în Git: `git push origin feature/tomapan-v3`. Push-ul singur nu 
 - **Publică între partide.** Publicarea repornește camerele: jucătorii se reconectează singuri în câteva secunde, fără să piardă partida.
 - **Telefoanele se actualizează singure.** Versiunea nouă se descarcă în fundal și pornește pe ecranul de start; cine e într-o cameră o primește după ce iese. De aceea serverul trebuie să înțeleagă și clientul de dinainte.
 - **Un fișier `.js` nou în `public/`** se adaugă și în lista din `public/sw.js`; `npm test` anunță dacă lipsește.
-- **Baza de date** se schimbă doar printr-un fișier nou în `migrations/` (`0005_….sql`). Cele aplicate nu se modifică.
+- **Baza de date** se schimbă doar printr-un fișier nou în `migrations/` (`0006_….sql`). Cele aplicate nu se modifică.
 - **O clasă Durable Object nouă** cere o etapă nouă în `migrations` din `wrangler.jsonc`, cu `new_sqlite_classes`; planul Free nu acceptă altceva.
 
 ## Dacă ceva nu merge

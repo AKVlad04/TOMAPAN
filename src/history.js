@@ -1,17 +1,18 @@
 // Fișa unei partide: se strânge în cameră rundă cu rundă și se scrie în D1 o singură dată, la final.
+import { entriesOf, isRight } from "../public/shared/rules.js";
 import { scoreCells } from "./scoring.js";
 
 const text = (s) => String(s ?? "").trim().toWellFormed(); // tăierea la lungimea maximă poate rupe un emoji
 
 // shortcut: fișa stă în starea camerei (cel mult ~8 KB pe rundă, limita e 2 MB); de mutat pe chei separate dacă apar partide de sute de runde
-export const newGame = (now) => ({ id: crypto.randomUUID(), mode: "classic", startedAt: now, players: {}, rounds: [], answers: [], contests: [] });
+export const newGame = (now, mode) => ({ id: crypto.randomUUID(), mode, startedAt: now, players: {}, rounds: [], answers: [], contests: [] });
 
 /** Adaugă runda din `room.results`, după ce contestațiile ei s-au încheiat. */
 export function addRound(game, room) {
-  const n = room.round, { letter, players, cells, order } = room.results;
+  const n = room.round, { letter, letters, players, cells, order } = room.results;
   const base = structuredClone(cells); // ce punctaj ar fi fost fără voturi
-  for (const row of Object.values(base)) for (const c of Object.values(row)) delete c.voted;
-  scoreCells(base);
+  for (const cat in base) for (const [, c] of entriesOf(base, cat)) delete c.voted;
+  scoreCells(base, game.mode);
 
   for (const { id, name, char, total } of players) {
     const p = (game.players[id] ??= { score: 0, rounds: 0, user: null });
@@ -19,15 +20,17 @@ export function addRound(game, room) {
     p.rounds++;
     Object.assign(p, { name, char, user: room.players.find((x) => x.id === id)?.user ?? p.user });
   }
-  game.rounds.push([n, letter, room.stoppedBy]);
-  for (const [cat, row] of Object.entries(cells)) {
-    for (const [id, c] of Object.entries(row)) {
-      const fast = order[cat][0] === id && c.status !== "empty";
-      game.answers.push([id, n, cat, text(c.value), c.id, c.name && text(c.name), c.status, c.points, base[cat][id].points, c.ms, Number(fast)]);
-    }
+  // La Fulger, literele categoriilor, în ordinea lor; la Maraton, niciuna.
+  game.rounds.push([n, letter ?? Object.values(letters ?? {}).join(""), room.stoppedBy]);
+  for (const cat in cells) {
+    const before = entriesOf(base, cat), next = {}; // next: câte răspunsuri a dat fiecare până aici, la Maraton
+    entriesOf(cells, cat).forEach(([id, c], k) => {
+      const fast = order[cat]?.[0] === id && c.status !== "empty", i = (next[id] = (next[id] ?? -1) + 1);
+      game.answers.push([id, n, cat, i, text(c.value), c.id, c.name && text(c.name), c.status, c.points, before[k][1].points, c.bonus ?? 0, c.ms, Number(fast)]);
+    });
   }
   room.contests.forEach(({ cat, id, by, result: { yes, no } }, i) => {
-    const wasRight = Object.values(base[cat]).some((c) => c.id === id && c.points);
+    const wasRight = entriesOf(base, cat).some(([, c]) => c.id === id && isRight(c));
     const verdict = yes === no ? "tie" : yes > no ? "accepted" : "rejected";
     const outcome = yes === no ? "tie" : (yes > no) === wasRight ? "lost" : "won"; // a câștigat dacă verdictul s-a schimbat
     game.contests.push([n, i, cat, id, verdict, by, outcome]);
@@ -54,7 +57,7 @@ export function closeGame({ players, ...game }, room, now) {
 const COLUMNS = {
   players: "seat, user_id, name, char, score, rounds, rank, outcome",
   rounds: "n, letter, stopped_by",
-  answers: "seat, n, cat, value, key, name, status, points, base, ms, fast",
+  answers: "seat, n, cat, i, value, key, name, status, points, base, bonus, ms, fast",
   contests: "n, i, cat, key, verdict, by_seat, outcome",
 };
 

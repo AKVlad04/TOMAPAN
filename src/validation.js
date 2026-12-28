@@ -88,3 +88,10 @@ export function check(category, letter, value, accepted = []) {
   const entity = correct(index, key);
   return entity ? { status: "corrected", ...entity } : { status: "unknown", id: key };
 }
+
+const TRUST = ["valid", "corrected", "unknown", "invalid"];
+/** Fără literă impusă, la Maraton: contează inițiala răspunsului, cu termenul geografic din față sau fără el („Marea Neagră” e la N). */
+export function checkFree(category, value, accepted) {
+  const text = normalize(value), initials = new Set([text, stripPrefix(category, text)].map((s) => (s[0] ?? "a").toUpperCase()));
+  return [...initials].map((letter) => ({ ...check(category, letter, value, accepted), letter })).sort((a, b) => TRUST.indexOf(a.status) - TRUST.indexOf(b.status))[0];
+}

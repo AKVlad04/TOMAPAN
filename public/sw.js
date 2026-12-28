@@ -3,7 +3,7 @@ const CACHE = `tomapan-${VERSION}`;
 const FILES = [
   "/", "/styles.css", "/arcade.css", "/manifest.webmanifest",
   "/app.js", "/arcade.js", "/art.js", "/flat.js", "/guy3d.js", "/net.js", "/pwa.js", "/reveal.js", "/social.js", "/stats.js", "/ui.js",
-  "/games/classic.js", "/shared/games.js", "/shared/rules.js", "/img/char/all.webp",
+  "/games/rounds.js", "/games/classic.js", "/games/fulger.js", "/games/unic.js", "/games/maraton.js", "/shared/games.js", "/shared/rules.js", "/img/char/all.webp",
   "/fonts/archivo-latin-standard-normal.woff2", "/fonts/archivo-latin-ext-standard-normal.woff2",
   "/icons/favicon.svg", "/icons/favicon-48.png", "/icons/icon-192.png", "/icons/apple-touch-icon.png",
 ];

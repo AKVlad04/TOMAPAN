@@ -1,12 +1,13 @@
 // O cameră: locurile, gazda, jocul ales și lobby-ul. Funcții pure față de rețea: primesc camera și ora curentă.
 // Ce se întâmplă între Start și podium e în motorul jocului ales (src/games/).
-import { CATEGORIES, CHARACTERS, MAX_PLAYERS, cleanName, isChar } from "../public/shared/rules.js";
+import { CHARACTERS, MAX_PLAYERS, cleanName, isChar } from "../public/shared/rules.js";
 import { GAMES, defaults, playable } from "../public/shared/games.js";
 import { ENGINES } from "./games/index.js";
 import { active, byId, online } from "./seats.js";
 
 export { active, byId };
-export { REVEAL_MS, reportOf } from "./games/classic.js";
+export { REVEAL_MS } from "./games/classic.js";
+export { reportOf } from "./games/rounds.js";
 
 const HOST_OFFLINE_MS = 30_000;
 const SEAT_OFFLINE_MS = 120_000;
@@ -23,7 +24,6 @@ export function createRoom(code, now, mode = "classic") {
     seq: 0, // crește la fiecare rundă și nu se resetează niciodată: comenzile vechi nu mai corespund
     mode,
     settings: defaults(mode ?? "classic"),
-    categories: CATEGORIES.map((c) => c.id),
     usedLetters: [],
     host: null,
     nextId: 1,
@@ -180,15 +180,16 @@ export function command(room, id, msg, now) {
   if (room.host !== id) return { error: "Doar gazda poate face asta." };
   if (msg.t === "rematch") {
     if (room.phase === "finished") toLobby(room);
-  } else if (room.phase !== "lobby") {
-    if (msg.t === "mode") return { error: "Jocul se schimbă doar din lobby." };
-  } else if (msg.t === "start") return start(room, now);
-  else if (msg.t === "mode") {
+  } else if (msg.t === "mode") {
+    if (!["lobby", "finished"].includes(room.phase)) return { error: "Jocul se schimbă doar din lobby sau după podium." };
     if (!playable(msg.mode)) return { error: "Jocul ăsta vine în curând." };
+    if (room.phase === "finished") toLobby(room);
     if (msg.mode === room.mode) return;
     room.mode = msg.mode;
     Object.assign(room, { settings: defaults(msg.mode) }, engine(room).blank());
-  } else {
+  } else if (room.phase !== "lobby") return;
+  else if (msg.t === "start") return start(room, now);
+  else {
     for (const [key, { options }] of Object.entries(GAMES[room.mode]?.settings ?? {})) {
       if (options.includes(msg.settings?.[key])) room.settings[key] = msg.settings[key];
     }

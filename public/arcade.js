@@ -20,7 +20,8 @@ export const head = (title, back, extra = "") => `<header class="sus"><button cl
 /** Conținutul unui buton din bara de jos. */
 export const label = (text, icon) => `<span>${text}${icon ? ICON[icon] : ""}</span>`;
 export const SOON = '<i class="curand">În curând</i>';
-const sceneOf = (mode, lazy) => `<img src="/img/scene/${mode}.webp" alt="" decoding="async"${lazy ? ' loading="lazy"' : ""}>`;
+const FILE = { classic: "classic-2" }; // telefoanele păstrează imaginile pe nume, deci una refăcută are alt nume
+const sceneOf = (mode, lazy) => `<img src="/img/scene/${FILE[mode] ?? mode}.webp" alt="" decoding="async"${lazy ? ' loading="lazy"' : ""}>`;
 export const playersOf = ({ players: [min, max] }) => `${min}–${max}`;
 export const about = (mode) => { const g = GAMES[mode]; return `${playersOf(g)} jucători, ${g.minutes} min`; };
 /** Banda unui joc. `sub`: al doilea rând; `soon`: marchează jocurile care încă nu pornesc. */
@@ -83,7 +84,7 @@ export function morph(old, next, mode, opening, done) {
   const how = { duration: opening ? 340 : 280, easing: "cubic-bezier(.3,.8,.25,1)", fill: "both" }, way = (x) => (opening ? x : x.reverse());
   small.style.visibility = big.style.visibility = "hidden";
   if (opening) { next.style.visibility = "hidden"; setTimeout(() => { next.style.visibility = ""; }, 150); } else old.style.visibility = "hidden";
-  layer.lastChild.animate(way([`translate(${a.x}px,${a.y}px) rotate(${small.classList.contains("il") ? -1.5 : -3}deg) scale(${width(p1) / w})`, `translate(${z.x}px,${z.y}px) rotate(-3deg) scale(1)`]).map((transform) => ({ transform })), how);
+  layer.lastChild.animate(way([`translate(${a.x}px,${a.y}px) rotate(-3deg) scale(${width(p1) / w})`, `translate(${z.x}px,${z.y}px) rotate(-3deg) scale(1)`]).map((transform) => ({ transform })), how);
   const run = layer.firstChild.animate(way([shape(b1.y, b1.h, true), shape(b2.y - d, b2.h + d, false)]).map((clipPath) => ({ clipPath })), how);
   run.onfinish = run.oncancel = () => { small.style.visibility = big.style.visibility = ""; layer.remove(); done(); };
   return true;

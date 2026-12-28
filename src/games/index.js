@@ -8,7 +8,10 @@
 //   leave(room, id), keeps(room, p)       cineva iese; îi păstrăm locul?
 //   conclude(room, now)      toți au plecat sau camera expiră
 //   view(room), seat(room, p), mine(room, id)   ce se trimite tuturor, despre fiecare și doar lui `id`
-// La final motorul pune room.phase = "finished" și partida în room.saves.
-import * as classic from "./classic.js";
+// Toate cele de acum sunt pe runde și împart rounds.js. La final motorul pune room.phase = "finished" și partida în room.saves.
+import { classic } from "./classic.js";
+import { fulger } from "./fulger.js";
+import { unic } from "./unic.js";
+import { maraton } from "./maraton.js";
 
-export const ENGINES = { classic };
+export const ENGINES = { classic, fulger, unic, maraton };

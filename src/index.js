@@ -269,7 +269,9 @@ export class Room extends DurableObject {
     const state = publicState(this.room, Date.now());
     for (const ws of this.ctx.getWebSockets()) {
       const { id, v } = ws.deserializeAttachment();
-      if (id) this.send(ws, { ...(v ? state : legacy(state)), ...privateState(this.room, id) });
+      // Aplicațiile dinainte de M8 știu doar Clasic: la reîncărcare o primesc pe cea nouă.
+      if (id && !(v >= 3) && this.room.mode !== "classic") ws.close(REFUSED, "Închide și redeschide aplicația ca să primești jocurile noi.");
+      else if (id) this.send(ws, { ...(v ? state : legacy(state)), ...privateState(this.room, id) });
     }
   }
 

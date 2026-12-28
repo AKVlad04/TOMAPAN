@@ -1,33 +1,69 @@
 // Punctaj și litere. Fără stare și fără rețea.
-import { check } from "./validation.js";
+import { entriesOf, isRight } from "../public/shared/rules.js";
+import { check, checkFree } from "./validation.js";
 
-const isRight = ({ status, voted }) => voted ?? (status === "valid" || status === "corrected");
+/** Punctele unui răspuns corect: `alone` = nimeni altcineva n-a avut unul, `same` = l-a dat și alt jucător. */
+const POINTS = {
+  classic: (alone, same) => (alone ? 20 : same ? 5 : 10),
+  unic: (alone, same) => (same ? 0 : 10),
+  maraton: (alone, same) => (same ? 5 : 10),
+};
+export const STREAK = { from: 3, points: 5 }; // Fulger: de la a treia categorie la rând, câte atâtea puncte în plus
 
 /**
  * Pune punctele în celule și întoarce totalul fiecărui jucător. Un vot (`voted`) are prioritate față de dicționar.
- * 20 = singurul corect, 10 = corect și unic, 5 = corect și comun, 0 = invalid sau gol.
- * Două aliasuri ale aceleiași entități sunt același răspuns.
+ * Două aliasuri ale aceleiași entități sunt același răspuns; repetat de același jucător (`repeat`), nu mai contează.
  */
-export function scoreCells(cells) {
-  const totals = {};
-  for (const row of Object.values(cells)) {
-    const all = Object.values(row).filter(isRight);
-    for (const [player, c] of Object.entries(row)) {
-      c.points = !isRight(c) ? 0 : all.length === 1 ? 20 : all.filter((x) => x.id === c.id).length > 1 ? 5 : 10;
-      totals[player] = (totals[player] ?? 0) + c.points;
+export function scoreCells(cells, mode = "classic") {
+  const totals = {}, points = POINTS[mode] ?? POINTS.classic;
+  for (const cat in cells) {
+    const entries = entriesOf(cells, cat), authors = new Map(), seen = new Set(), right = new Set();
+    for (const id of Object.keys(cells[cat])) totals[id] ??= 0;
+    for (const [player, c] of entries) {
+      const key = `${player} ${isRight(c)} ${c.id}`;
+      if (c.id != null && seen.has(key)) c.repeat = true; else delete c.repeat;
+      seen.add(key);
+      if (!isRight(c)) continue;
+      right.add(player);
+      authors.set(c.id, (authors.get(c.id) ?? new Set()).add(player));
+    }
+    for (const [player, c] of entries) {
+      c.points = !isRight(c) || c.repeat ? 0 : points(right.size === 1, authors.get(c.id).size > 1);
+      totals[player] += c.points;
     }
   }
   return totals;
 }
 
-export function scoreRound({ letter, categories, answers, accepted = {} }) {
-  const cells = Object.fromEntries(categories.map((cat) => [cat, Object.fromEntries(
-    Object.entries(answers).map(([player, a]) => [player, { value: a[cat] || "", ...check(cat, letter, a[cat], accepted[cat]) }])
-  )]));
-  return { cells, totals: scoreCells(cells) };
+/** Fulger: cine a fost primul cu un răspuns corect, a câta oară la rând (`streak`), și bonusul seriei, adăugat la `totals`. */
+export function addStreaks({ cells, order }, totals) {
+  let last = null, n = 0;
+  for (const [cat, row] of Object.entries(cells)) {
+    const first = order[cat].find((id) => isRight(row[id])) ?? null;
+    n = first && first === last ? n + 1 : 1;
+    last = first;
+    for (const [id, c] of Object.entries(row)) {
+      c.streak = id === first ? n : 0;
+      c.bonus = c.streak >= STREAK.from ? STREAK.points : 0;
+      totals[id] += c.bonus;
+    }
+  }
+  return totals;
 }
 
-/** Alege o literă nefolosită; când lista se termină, o ia de la capăt fără să repete ultima literă. */
+/** Verdictele unei runde. `letters`: litera fiecărei categorii, dacă nu e una singură; fără nicio literă și cu liste de răspunsuri, la Maraton. */
+export function judge({ letter, letters, categories, answers, accepted = {} }) {
+  const cell = (cat, value) => ({ value: value || "", ...(letters || letter ? check(cat, letters?.[cat] ?? letter, value, accepted[cat]) : checkFree(cat, value, accepted[cat])) });
+  return Object.fromEntries(categories.map((cat) => [cat, Object.fromEntries(
+    Object.entries(answers).map(([player, a]) => [player, Array.isArray(a) ? a.map((v) => cell(cat, v)) : cell(cat, a[cat])]),
+  )]));
+}
+export function scoreRound(round) {
+  const cells = judge(round);
+  return { cells, totals: scoreCells(cells, round.mode) };
+}
+
+/** Alege o literă (sau o categorie) nefolosită; când lista se termină, o ia de la capăt fără să repete ultima literă. */
 export function pickLetter(letters, used) {
   let pool = [...letters].filter((l) => !used.includes(l));
   if (!pool.length) {

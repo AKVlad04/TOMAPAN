@@ -47,9 +47,39 @@ export const canContest = (c) => c.status === "corrected" || c.status === "unkno
 export const REASONS = { category: "Categorie greșită", name: "Denumire incorectă", alias: "Alias greșit", other: "Alt motiv" };
 export const MAX_NOTE = 200; // explicația opțională de la „Alt motiv”
 
-/** Ritmul prezentării unei categorii (secunde): titlul, fiecare jucător, bonusul de 20 dacă există, apoi punctele proprii. */
-export const REVEAL = { intro: 1.4, single: 1.55, bonus: 1.1, finish: 0.44 };
-export const revealMs = (players, bonus) => (REVEAL.intro + players * REVEAL.single + (bonus ? REVEAL.bonus : 0) + REVEAL.finish) * 1000;
+/** Corect: după vot, iar fără vot, după dicționar. */
+export const isRight = ({ status, voted }) => voted ?? (status === "valid" || status === "corrected");
+/** Răspunsurile unei categorii ca perechi [jucător, celulă]: câte una de om, iar la Maraton oricâte. */
+export const entriesOf = (cells, cat) => Object.entries(cells[cat]).flatMap(([id, c]) => [c].flat().map((x) => [id, x]));
+
+/** Ritmul prezentării unei categorii (secunde): titlul, fiecare jucător, bonusul de 20 dacă există, seria de la Fulger, apoi punctele proprii. */
+export const REVEAL = { intro: 1.4, single: 1.55, bonus: 1.1, streak: 2.6, finish: 0.44 };
+export const revealMs = (players, bonus, streak) => (REVEAL.intro + players * REVEAL.single + (bonus ? REVEAL.bonus : 0) + (streak ? REVEAL.streak : 0) + REVEAL.finish) * 1000;
+/** Cât ține prezentarea în curs; Maratonul își calculează singur durata. */
+export const lengthOf = (reveal, players) => reveal.ms ?? revealMs(players, reveal.bonus, reveal.streak);
+
+/** Fulger: cât e deschisă o categorie. */
+export const FLASH_MS = 5000;
+
+/** Maraton: prezentarea trece prin toate răspunsurile odată, în trei valuri; durata crește puțin cu numărul lor. */
+export const MAX_WORDS = 100; // răspunsurile unui jucător într-o rundă
+export const waveOf = (c) => (!isRight(c) ? "wrong" : c.points === 5 ? "common" : "unique");
+export function wavesOf(results) {
+  const n = { wrong: 0, common: 0, unique: 0 }, common = new Set();
+  for (const cat in results.cells) for (const [, c] of entriesOf(results.cells, cat)) {
+    if (c.repeat) continue;
+    const wave = waveOf(c);
+    if (wave !== "common") n[wave]++;
+    else if (!common.has(c.id)) { common.add(c.id); n.common++; } // un răspuns comun apare o dată, cu toți autorii lui
+  }
+  let at = 1800;
+  const waves = Object.entries(n).filter(([, k]) => k).map(([kind, k]) => {
+    const wave = { kind, n: k, at, ms: Math.min(6000, 2600 + k * 90) };
+    at += wave.ms;
+    return wave;
+  });
+  return { waves, ms: at + 1600 };
+}
 
 export const countFilled = (answers) => Object.values(answers || {}).filter((v) => v.trim()).length;
 
@@ -60,9 +90,10 @@ export function stopRule(elapsedMs, seconds, total) {
     : [[0, total], [45_000, total - 1], [75_000, total - 2], [120_000, 0]];
   let i = 0;
   while (i + 1 < steps.length && elapsedMs >= steps[i + 1][0]) i++;
-  const next = steps[i + 1];
+  // Cu o singură categorie nu are ce să scadă: STOP cere răspunsul.
+  const next = total > 1 && steps[i + 1], least = total > 1 ? 0 : 1;
   return {
-    need: Math.max(0, steps[i][1]),
+    need: Math.max(least, steps[i][1]),
     next: next ? { need: Math.max(0, next[1]), inMs: next[0] - elapsedMs } : null,
   };
 }
