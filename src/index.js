@@ -1,10 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import { renderSVG } from "uqr";
-import { accounts, accountOf } from "./accounts.js";
+import { accounts, accountOf, addressOf } from "./accounts.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { INVITE_MS, Social } from "./hub.js";
 import { saveGame } from "./history.js";
-import { active, byId, command, conclude, createRoom, isExpired, join, nextWake, publicState, setOffline, tick } from "./game.js";
+import { saveReport } from "./reports.js";
+import { active, byId, command, conclude, createRoom, isExpired, join, nextWake, publicState, reportOf, setOffline, tick } from "./game.js";
 import { MAX_PLAYERS, REACTIONS } from "../public/shared/rules.js";
 
 export { Social };
@@ -16,6 +17,7 @@ const SWEEP_MS = 30_000;
 const STALE_MS = 45_000; // clientul trimite „ping” la 10 s
 const GIVE_UP_MS = 7 * 24 * 3600_000; // cât încercăm să scriem o partidă în D1
 const REACT_MS = 900; // între două reacții ale aceluiași jucător
+const REPORTS = [40, 3600_000]; // raportări pe oră de la o adresă; prietenii din aceeași casă o împart
 
 // Coduri de închidere după care clientul nu mai încearcă reconectarea.
 const REFUSED = 4003;
@@ -50,11 +52,12 @@ export default {
     const [, code, action] = url.pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\/(ws|qr\.svg)$/) || [];
     if (action === "ws") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response(null, { status: 426 });
-      // Camera primește doar ID-ul contului, verificat aici; cookie-ul de sesiune nu ajunge la ea.
+      // Camera primește doar adresa și ID-ul contului, verificat aici; cookie-ul de sesiune nu ajunge la ea.
       const headers = new Headers(request.headers), user = await accountOf(request, env, url);
       headers.delete("Cookie");
       headers.delete("X-User");
       if (user) headers.set("X-User", user.id);
+      headers.set("X-Address", addressOf(request));
       return env.ROOMS.getByName(code).fetch(new Request(request, { headers }));
     }
     if (action === "qr.svg") {
@@ -91,7 +94,7 @@ export class Room extends DurableObject {
   fetch(request) {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ at: Date.now(), user: request.headers.get("X-User") });
+    server.serializeAttachment({ at: Date.now(), user: request.headers.get("X-User"), address: request.headers.get("X-Address") });
     if (!this.room) server.close(GONE, "Camera nu există sau a expirat.");
     else if (this.ctx.getWebSockets().length > MAX_SOCKETS) server.close(REFUSED, "Prea multe conexiuni.");
     return new Response(null, { status: 101, webSocket: client });
@@ -108,7 +111,7 @@ export class Room extends DurableObject {
       return ws.close(REFUSED, "Mesaj invalid.");
     }
     const now = Date.now();
-    const { id, user } = ws.deserializeAttachment();
+    const { id, user, address } = ws.deserializeAttachment();
 
     if (msg.t === "join") {
       if (id) return;
@@ -119,7 +122,7 @@ export class Room extends DurableObject {
         other.serializeAttachment({ at: now });
         other.close(REPLACED, "Jocul a fost deschis în altă filă.");
       }
-      ws.serializeAttachment({ id: res.id, at: now });
+      ws.serializeAttachment({ id: res.id, at: now, address });
       this.send(ws, { t: "welcome", id: res.id, seq: this.room.seq, answers: this.room.answers[res.id] || {} });
       return this.commit();
     }
@@ -127,6 +130,7 @@ export class Room extends DurableObject {
     if (!id) return;
     if (msg.t === "react") return this.react(ws, id, msg, now);
     if (msg.t === "invite") return this.invite(ws, id, msg.user, now);
+    if (msg.t === "report") return this.flag(ws, reportOf(this.room, id, msg, now), address, now);
     const res = command(this.room, id, msg, now);
     if (msg.t === "leave") {
       ws.serializeAttachment({ at: now });
@@ -195,6 +199,15 @@ export class Room extends DurableObject {
     if (state !== "sent") delete invites[user];
     if (this.room) this.commit(false);
     answer(state);
+  }
+
+  /** Raportarea unui răspuns din dicționar merge în D1 pe lângă joc: nu schimbă camera și nu trimite nimic celorlalți. */
+  async flag(ws, report, address, now) {
+    let state = "failed";
+    try {
+      if (report) state = await this.env.GUARD.getByName(`report:${address}`).take(...REPORTS) ? "limit" : await saveReport(this.env.DB, report, now);
+    } catch (e) { console.error("Raportarea nu a fost salvată:", e); }
+    this.send(ws, { t: "reported", state });
   }
 
   declined(user) {

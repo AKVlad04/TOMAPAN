@@ -1,7 +1,7 @@
 // Starea unei camere și toate tranzițiile ei. Funcții pure față de rețea: primesc camera și ora curentă.
 // Faze: lobby → starting → playing → (grace) → collecting → results → ... → finished → lobby
 import {
-  CATEGORIES, LETTERS, SETTINGS, MIN_PLAYERS, MAX_PLAYERS, MAX_ANSWER, cleanName, countFilled, isChar, revealMs, stopRule,
+  CATEGORIES, LETTERS, REASONS, SETTINGS, MIN_PLAYERS, MAX_PLAYERS, MAX_ANSWER, MAX_NOTE, canContest, cleanName, countFilled, inDictionary, isChar, revealMs, stopRule,
 } from "../public/shared/rules.js";
 import { addRound, closeGame, newGame } from "./history.js";
 import { pickLetter, scoreCells, scoreRound } from "./scoring.js";
@@ -227,9 +227,14 @@ function isPresented(room, cat, now) {
 
 const currentContest = (room) => room.contests.find((c) => !c.result);
 
+/** Celulele hotărâte de un vot: același răspuns, fără cele scrise exact ca în dicționar („Alba Iullia”, dar nu și „Alba Iulia”). */
+const contested = (room, { cat, id }) => Object.values(room.results.cells[cat]).filter((c) => c.id === id && canContest(c));
+
 /** Participanții rundei care nu au dat răspunsul contestat. */
-const voters = (room, { cat, id }) => room.results.players
-  .filter((p) => byId(room, p.id) && room.results.cells[cat][p.id].id !== id).map((p) => p.id);
+function voters(room, contest) {
+  const row = room.results.cells[contest.cat], cells = contested(room, contest);
+  return room.results.players.filter((p) => byId(room, p.id) && !cells.includes(row[p.id])).map((p) => p.id);
+}
 
 /** Închide votul curent dacă a expirat sau au votat toți, apoi trece la următorul din coadă. */
 function runVotes(room, now) {
@@ -250,7 +255,8 @@ function closeVote(room, contest) {
   if (yes === no) return; // egalitate sau niciun vot: rămâne verdictul anterior
 
   const { cat, id } = contest;
-  const same = Object.values(room.results.cells[cat]).filter((c) => c.id === id);
+  const same = contested(room, contest);
+  if (!same.length) return; // contestație deschisă înainte ca răspunsurile din dicționar să fie protejate
   for (const c of same) c.voted = yes > no;
   const others = (room.accepted[cat] ?? []).filter((x) => x !== id);
   if (yes < no) room.accepted[cat] = others;
@@ -406,7 +412,9 @@ export function command(room, id, msg, now) {
       if (!inResults(room, id)) return { error: "Doar participanții rundei pot contesta." };
       if (!room.categories.includes(cat) || typeof answer !== "string") return;
       if (!isPresented(room, cat, now)) return { error: "Poți contesta după ce apar toate răspunsurile." };
-      if (!Object.values(room.results.cells[cat]).some((c) => c.id === answer)) return;
+      const cells = Object.values(room.results.cells[cat]).filter((c) => c.id === answer);
+      if (!cells.length) return;
+      if (!cells.some(canContest)) return { error: cells.some(inDictionary) ? "Răspunsul e confirmat de dicționar și nu poate fi contestat." : "Acest răspuns nu poate fi contestat." };
       if (room.contests.some((c) => c.cat === cat && c.id === answer)) return; // deja contestat în această rundă
       room.contests.push({ cat, id: answer, by: id, result: null });
       room.ready = []; // punctajul se poate schimba: fiecare confirmă din nou după vot
@@ -439,6 +447,15 @@ export function command(room, id, msg, now) {
   } else if (msg.t === "rematch" && room.phase === "finished") {
     toLobby(room);
   }
+}
+
+/** Răspunsul din dicționar pe care `id` vrea să îl raporteze, sau null. Nu schimbă nimic în cameră. */
+export function reportOf(room, id, { seq, cat, of, reason, note = "" }, now) {
+  const player = byId(room, id);
+  if (!player || seq !== room.seq || !inResults(room, of) || !room.categories.includes(cat) || !Object.hasOwn(REASONS, reason)) return null;
+  if (typeof note !== "string" || note.length > MAX_NOTE) return null;
+  const cell = room.results.cells[cat][of];
+  return inDictionary(cell) && isPresented(room, cat, now) ? { cat, letter: room.results.letter, reason, note: (reason === "other" && note.replace(/\s+/g, " ").trim()) || null, cell, player } : null;
 }
 
 /** Ce văd toți jucătorii. Nu conține răspunsuri, voturi, autorii contestațiilor, tokenuri sau litera înainte de start. */

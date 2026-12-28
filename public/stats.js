@@ -248,7 +248,7 @@ export const statsScreens = ({ api, show, user, top, greet, pager, play }) => ({
       const title = !ranked.length ? "Fără clasament" : winners.length > 1 ? "Egalitate" : winners[0].seat === g.me ? "Ai câștigat" : `Câștigă ${esc(winners[0].name)}`;
       const final = `<section class="scroll"><h2>${title}</h2><p class="hush">${rounds(g.rounds.length)}, ${MODE[g.mode] ?? esc(g.mode)}</p><ol class="run in" style="--n:${g.players.length}">${g.players.map((p) => `<li class="${p.outcome ? "" : "off"}" style="--w:${p.score / best};--w0:0;--from:0;--t:${TINT[p.char]}"><div class="lane"><span><em>${p.rank ? `${p.rank}. ` : ""}${nameOf(p)}</em></span></div><div class="rider">${guy(p.char, p.rank === 1 ? "win" : p.outcome ? "calm" : "worry")}</div><b>${p.score}</b>${p.outcome || !ranked.length ? "" : "<small>a ieșit</small>"}</li>`).join("")}</ol></section>`;
       const answer = (r, cat, contest) => (a) => {
-        const p = by(a.seat), voted = contest(a);
+        const p = by(a.seat), voted = a.status === "valid" && a.points ? null : contest(a); // votul despre o formă greșită nu privește forma din dicționar
         const note = voted ? { accepted: "Acceptat prin vot", rejected: "Respins prin vot", tie: "Vot la egalitate" }[voted.verdict]
           : { corrected: `Corectat: ${a.name}`, unknown: "Nu e în dicționar", invalid: `Nu se potrivește la ${r.letter}` }[a.status] ?? "";
         return `<li class="p${a.points}${a.seat === g.me ? " mine" : ""}${a.status === "empty" ? " blank" : ""}">${guy(p.char, a.points >= 10 ? "win" : a.points ? "happy" : "worry")}<span class="t"><small>${nameOf(p)}</small><em>${esc(a.value) || "nimic"}</em>${note ? `<small class="v${voted ? " vote" : ""}">${esc(note)}</small>` : ""}</span><b>${a.points}</b></li>`;

@@ -38,6 +38,14 @@ export const isChar = (c) => Number.isInteger(c) && c >= 0 && c < MAX_PLAYERS;
 /** Reacțiile din lobby; desenele lor sunt în public/react.js, în aceeași ordine. */
 export const REACTIONS = ["Salut", "Râs", "Inimă", "Ochelari", "Provocare", "Aplauze", "Somn", "Furie"];
 
+/** Răspuns găsit direct în dicționar, inclusiv printr-un alias: niciun vot nu îl atinge, poate fi doar raportat. */
+export const inDictionary = (c) => c.status === "valid" && !c.agreed;
+/** Ce poate fi pus la vot: corecturile automate, răspunsurile necunoscute și cele acceptate de jucători într-o rundă trecută. */
+export const canContest = (c) => c.status === "corrected" || c.status === "unknown" || Boolean(c.agreed);
+/** De ce se poate raporta un răspuns din dicționar. */
+export const REASONS = { category: "Categorie greșită", name: "Denumire incorectă", alias: "Alias greșit", other: "Alt motiv" };
+export const MAX_NOTE = 200; // explicația opțională de la „Alt motiv”
+
 /** Ritmul prezentării unei categorii (secunde): titlul, fiecare jucător, bonusul de 20 dacă există, apoi punctele proprii. */
 export const REVEAL = { intro: 1.4, single: 1.55, bonus: 1.1, finish: 0.44 };
 export const revealMs = (players, bonus) => (REVEAL.intro + players * REVEAL.single + (bonus ? REVEAL.bonus : 0) + REVEAL.finish) * 1000;

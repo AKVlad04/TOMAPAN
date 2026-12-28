@@ -32,12 +32,12 @@ const ready = (room, ...ids) => ids.forEach((id) => command(room, id, { t: "read
 
 test("partida se scrie o singură dată, cu punctajele de după voturi; revanșa e altă partidă", async () => {
   const db = database("ana", "dan"), room = open(3, "ana", "dan", null);
-  const answers = { p2: { tari: "Austria", orase: "Arad" }, p1: { tari: "Austria", ape: "Abcdefgh" }, p3: { orase: "Alba Iulia", tari: "Xyz" } };
+  const answers = { p2: { tari: "Austria", orase: "Alexandrria" }, p1: { tari: "Austrria", ape: "Abcdefgh" }, p3: { orase: "Alba Iulia", tari: "Xyz" } };
   round(room, answers, "p2");
   assert.equal(room.stoppedBy, null); // prea puține răspunsuri pentru STOP
   contest(room, "p1", "ape", "p1", { p2: true, p3: true }); // 0 → 20, câștigată
-  contest(room, "p1", "orase", "p2", { p1: false, p3: false }); // Arad pică: p2 10 → 0, p3 10 → 20
-  contest(room, "p2", "tari", "p1", { p3: true }); // rămâne corect: pierdută
+  contest(room, "p1", "orase", "p2", { p1: false, p3: false }); // „Alexandrria” pică: p2 10 → 0, p3 10 → 20
+  contest(room, "p2", "tari", "p1", { p2: true, p3: true }); // „Austrria” rămâne corectată: pierdută
   assert.ok(!JSON.stringify(publicState(room, now)).includes('"by"'));
   ready(room, "p1", "p2", "p3");
   round(room, {});

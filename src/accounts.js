@@ -27,7 +27,7 @@ function readToken(request, url) {
 }
 
 const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-const digest = async (token) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+export const digest = async (token) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
 
 async function newSession(env, userId) {
   const token = hex(crypto.getRandomValues(new Uint8Array(32))), now = Date.now();
@@ -59,7 +59,7 @@ export async function accountOf(request, env, url) {
 // ---------- limitarea încercărilor ----------
 
 /** Un IPv6 de acasă are un /64 întreg la dispoziție: îl numărăm ca pe o singură adresă. */
-function addressOf(request) {
+export function addressOf(request) {
   const ip = request.headers.get("CF-Connecting-IP") ?? "local";
   if (!ip.includes(":")) return ip;
   const [head, tail] = ip.split("::"), left = head.split(":"), right = tail ? tail.split(":") : [];

@@ -1,4 +1,4 @@
-import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS, PASSWORD, REVEAL, REACTIONS, SETTINGS, USERNAME, cleanName, countFilled, revealMs, stopRule } from "./shared/rules.js";
+import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NAME, MAX_NOTE, MAX_PLAYERS, MIN_PLAYERS, PASSWORD, REASONS, REVEAL, REACTIONS, SETTINGS, USERNAME, canContest, cleanName, countFilled, inDictionary, revealMs, stopRule } from "./shared/rules.js";
 import { connect } from "./net.js";
 import { CROWN, ICON, TINT, guy, logo } from "./art.js";
 import { $, app, calm, clamp, count, esc, fitText, html, mount, replay, screen, shake, sync } from "./ui.js";
@@ -135,6 +135,28 @@ function ask(question, yes, action) {
   box.showModal();
 }
 
+/** De ce e greșit un răspuns din dicționar? Jocul merge mai departe în spate, iar alegerea ajunge doar la administrator. */
+function report({ cat, of }) {
+  const box = $("#report"), c = state.results.cells[cat][of];
+  $("p", box).textContent = `Ce e greșit la „${written(c)}”?`;
+  $("small", box).textContent = `${catOf(cat).label}, în dicționar: ${c.name}. Punctele din partidă nu se schimbă.`;
+  $("form", box).innerHTML = `${Object.entries(REASONS).map(([id, text]) => `<button value="${id}"${id === "other" ? ' type="button"' : ""}>${text}</button>`).join("")}<button value="">Renunță</button>`;
+  // „Alt motiv” cere întâi o explicație, care poate rămâne goală.
+  $("[type=button]", box).onclick = () => {
+    $("form", box).innerHTML = `<textarea rows="3" maxlength="${MAX_NOTE}" enterkeyhint="send" aria-label="Explicație, opțional" placeholder="Spune pe scurt ce e greșit (opțional)"></textarea><button value="">Renunță</button><button value="other">Trimite</button>`;
+    const field = $("textarea", box);
+    field.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("[value=other]", box).click(); } };
+    field.focus();
+  };
+  box.returnValue = "";
+  box.onclose = () => { if (box.returnValue) send("report", { cat, of, reason: box.returnValue, note: $("textarea", box)?.value }); };
+  box.showModal();
+}
+const REPORTED = {
+  saved: "Mulțumim! Raportul a fost trimis.", known: "Ai raportat deja acest răspuns.",
+  limit: "Ai trimis multe rapoarte. Încearcă mai târziu.", failed: "Raportul nu a fost salvat. Încearcă din nou.",
+};
+
 app.addEventListener("click", (e) => {
   if (e.target.closest(".exit")) ask("Ieși din cameră?", "Ies", exitRoom);
   if (e.target.closest(".about")) $("#about").showModal();
@@ -170,6 +192,7 @@ function reset() {
   clearTimeout(waitTimer);
   waitTimer = null;
   if ($("#ask").open) $("#ask").close();
+  $("#report").close();
   social.leftRoom();
   updates.check();
   store("tomapan_room", "");
@@ -240,6 +263,7 @@ function onMessage(msg) {
   }
   if (msg.t === "react") return screen().el.react?.(msg);
   if (msg.t === "invited") return social.invited(msg);
+  if (msg.t === "reported") return note(REPORTED[msg.state]);
   if (msg.t !== "state") return;
   const before = state;
   state = msg;
@@ -250,6 +274,7 @@ function onMessage(msg) {
   // Doar la prima intrare: după refresh, personajul din cameră poate fi altul pentru că așa a ales.
   if (!before && msg.phase === "lobby" && msg.code !== store("tomapan_room") && myself().char != null && self().char !== myself().char) note("Personajul tău e deja luat. Atinge-l pe cel primit ca să alegi altul.");
   if (before && before.phase !== msg.phase) { note(""); social.closeSheet(); }
+  if (before && (before.phase !== msg.phase || (msg.vote && !before.vote))) $("#report").close(); // votul are doar 15 secunde
   if (before && before.host !== me && msg.host === me) note("Acum ești gazda camerei.");
   store("tomapan_room", msg.code);
   if (newRoom && msg.phase === "lobby" && isHost()) {
@@ -476,11 +501,33 @@ const VERDICT = {
   invalid: () => `Nu se potrivește la ${state.results.letter}`,
   empty: () => "Fără răspuns",
 };
-const verdict = (c) => (c.voted == null ? VERDICT[c.status](c) : c.voted ? "Acceptat prin vot" : "Respins prin vot");
+const verdict = (c) => (c.voted === false ? "Respins prin vot" : c.voted || c.agreed ? "Acceptat prin vot" : VERDICT[c.status](c));
 const WHY = { 20: "singurul corect", 10: "diferit de ceilalți", 5: "la fel cu altcineva" };
 const written = (c) => c.value.trim();
 /** Forma pe care o judecă dicționarul: cea corectată, dacă a fost corectată. */
 const judged = (c) => (c.status === "corrected" ? c.name : written(c));
+/** Contestația care hotărăște celula: una despre „Alba Iullia” nu privește și „Alba Iulia”. */
+const contestOf = (cat, c) => canContest(c) && state.contests.find((x) => x.cat === cat && x.id === c.id);
+/** Ce se poate face cu un răspuns prezentat: cel din dicționar se raportează, corectura și cel necunoscut se pun la vot. */
+function actionOn(cat, of, c) {
+  if (inDictionary(c)) return `<button class="flag" data-cat="${cat}" data-of="${of}">Raportează răspunsul</button>`;
+  const contest = contestOf(cat, c);
+  if (contest) return `<i>${contest.result ? `${contest.result.yes} la ${contest.result.no}` : "La rând"}</i>`;
+  if (!canContest(c) || !state.results.players.some((p) => p.id === me)) return "";
+  return `<button class="contest" data-cat="${cat}" data-id="${esc(c.id)}">${c.points ? "Contestă" : "La vot"}</button>`;
+}
+/** Un rând de atins și ce iese de sub el. */
+const drawer = (label, text, side) => `<button class="pick" aria-expanded="false" aria-label="${esc(label)}"></button><div class="more"><span>${esc(text)}</span>${side}</div>`;
+const confirmed = (c) => `Confirmat de dicționar${c.name.toLowerCase() === written(c).toLowerCase() ? "" : `: ${c.name}`}`;
+/** Atingerea unui rând îi arată detaliile și le ascunde pe ale celorlalte. */
+function toggleRow(li, e) {
+  if (e.target.closest(".more button")) return;
+  for (const x of li.parentElement.children) {
+    const on = x === li && !x.classList.contains("on");
+    x.classList.toggle("on", on);
+    $(".pick", x)?.setAttribute("aria-expanded", on);
+  }
+}
 
 // ---------- ecrane ----------
 
@@ -990,7 +1037,7 @@ const screens = {
 
   /** O categorie odată. Cadrul se calculează din ora serverului, deci mesajele și refreshul nu repornesc nimic. */
   reveal(ctx) {
-    const { seq, categories, letter } = state, n = state.results.players.length, mine = state.results.players.some((p) => p.id === me);
+    const { seq, categories, letter } = state, n = state.results.players.length;
     ctx.el.innerHTML = `<canvas aria-hidden="true"></canvas>${EXIT}<p class="sr" role="status"></p><ul class="picks"></ul><div class="bar"><button class="next"></button></div>`;
     const canvas = ctx.$("canvas"), g = canvas.getContext("2d"), list = ctx.$(".picks"), bar = ctx.$(".bar"), next = ctx.$(".next"), said = ctx.$("[role=status]");
     let scale = 1, inset = 0, H = 758, dpr = 1, dirty = true, done = false, shown = -1, bump = null, awake = 0, now, last;
@@ -999,7 +1046,7 @@ const screens = {
       const cat = categories[i], cells = state.results.cells[cat];
       return {
         i, cat, letter, count: categories.length, me, round: roundOf(), title: catOf(cat).label.toUpperCase(), bonus: state.reveal.i === i && state.reveal.bonus, next: categories[i + 1] && catOf(categories[i + 1]).label.toUpperCase(),
-        hint: mine ? "Atinge un răspuns ca să-l contești" : "",
+        hint: "Atinge un răspuns ca să vezi detaliile",
         rows: state.results.order[cat].map((id) => {
           const c = cells[id], p = state.results.players.find((x) => x.id === id);
           return { id, char: p.char, name: p.name, answer: written(c), key: c.id, ms: c.ms, pts: c.points, status: c.status, voted: c.voted };
@@ -1027,11 +1074,11 @@ const screens = {
 
     const finished = () => serverNow() >= state.reveal.at + revealMs(n, state.reveal.bonus);
     const pick = (cat) => (r) => {
-      const c = state.results.cells[cat][r.id], contest = state.contests.find((x) => x.cat === cat && x.id === c.id);
+      const c = state.results.cells[cat][r.id];
       const text = `${verdict(c)}${c.points ? `, ${WHY[c.points]}` : ""}`, label = `${r.name}: ${r.answer || "fără răspuns"}, ${r.pts} ${points(r.pts)}. ${text}`;
       if (c.status === "empty") return `<li><span class="sr">${esc(label)}</span></li>`;
-      const side = contest ? `<i>${contest.result ? `${contest.result.yes} la ${contest.result.no}` : "La rând"}</i>` : mine ? `<button class="contest" data-cat="${cat}" data-id="${esc(c.id)}">${c.points ? "Contestă" : "La vot"}</button>` : "";
-      return `<li><button class="pick" aria-expanded="false" aria-label="${esc(label)}"></button><div class="more"><span>${esc(text)}</span>${side}</div></li>`;
+      const shown = inDictionary(c) ? confirmed(c) : c.status === "corrected" && c.voted == null ? `„${r.answer}” corectat în ${c.name}` : text;
+      return `<li>${drawer(label, shown, actionOn(cat, r.id, c))}</li>`;
     };
     /** Ce se vede doar după ce categoria e completă: rândurile de atins și butonul gazdei. */
     const settle = () => {
@@ -1077,14 +1124,8 @@ const screens = {
     });
     ctx.on("click", ".next", () => send("next", { i: state.reveal.i }));
     ctx.on("click", ".contest", (b) => send("contest", { cat: b.dataset.cat, id: b.dataset.id }));
-    ctx.on("click", ".picks li", (li, e) => {
-      if (e.target.closest(".contest")) return;
-      for (const x of list.children) {
-        const on = x === li && !x.classList.contains("on");
-        x.classList.toggle("on", on);
-        $(".pick", x)?.setAttribute("aria-expanded", on);
-      }
-    });
+    ctx.on("click", ".flag", (b) => report(b.dataset));
+    ctx.on("click", ".picks li", toggleRow);
     return update;
   },
 
@@ -1092,7 +1133,6 @@ const screens = {
     const cats = state.categories.map(catOf), { results } = state, mine = results.players.some((p) => p.id === me);
     ctx.el.innerHTML = `<div class="view"><div class="track">${["me", ...cats].map((c, i) => `<section class="scroll">${EXIT}<h2>${i ? c.label : mine ? 'Ai luat <b class="n">0</b> <span></span>' : `Runda cu litera ${results.letter}`}</h2><ul class="${i ? "versus" : "own"}"></ul></section>`).join("")}</div></div><nav class="tabs" aria-label="Categorii"><button data-i="0">${mine ? "Tu" : "Tot"}</button>${cats.map((c, i) => `<button data-i="${i + 1}">${ICON[c.id]}</button>`).join("")}</nav><div class="bar"><button class="ready">Vezi clasamentul</button></div>`;
     const tabs = ctx.$$(".tabs button"), lists = ctx.$$("ul");
-    const contestOf = (cat, cell) => state.contests.find((c) => c.cat === cat && c.id === cell.id);
 
     const ownRow = (c, i) => {
       const x = state.results.cells[c.id][me];
@@ -1101,10 +1141,8 @@ const screens = {
       return `<li class="p${x.points}" style="--i:${i}"><button data-i="${i + 1}"><span class="tile">${ICON[c.id]}</span><span class="t"><em>${esc(written(x)) || "nimic"}</em>${text === "Corect" || x.status === "empty" ? "" : `<small>${esc(text)}</small>`}</span><b>${x.points}</b></button></li>`;
     };
     const row = (cat) => (p, i) => {
-      const x = state.results.cells[cat][p.id], contest = x.status !== "empty" && contestOf(cat, x);
-      const side = x.status === "empty" ? "" : contest ? `<i>${contest.result ? `${contest.result.yes} la ${contest.result.no}` : "La rând"}</i>`
-        : mine ? `<button class="contest" data-cat="${cat}" data-id="${esc(x.id)}">${x.points ? "Contestă" : "La vot"}</button>` : "";
-      return `<li class="p${x.points}" style="--i:${i}">${guy(p.char, x.points >= 10 ? "win" : x.points ? "happy" : "worry")}<span class="t"><small>${nameOf(p)}</small><em>${esc(written(x)) || "nimic"}</em><small class="v">${esc(verdict(x))}${x.points ? `, ${WHY[x.points]}` : ""}</small></span>${side || "<i></i>"}<b>${x.points}</b></li>`;
+      const x = state.results.cells[cat][p.id], side = actionOn(cat, p.id, x), known = inDictionary(x);
+      return `<li class="p${x.points}" style="--i:${i}">${guy(p.char, x.points >= 10 ? "win" : x.points ? "happy" : "worry")}<span class="t"><small>${nameOf(p)}</small><em>${esc(written(x)) || "nimic"}</em><small class="v">${esc(verdict(x))}${x.points ? `, ${WHY[x.points]}` : ""}</small></span>${known ? `<i class="ok">${ICON.check}</i>` : side || "<i></i>"}<b>${x.points}</b>${known ? drawer(`${p.name}: ${written(x)}. Detalii`, confirmed(x), side) : ""}</li>`;
     };
     const update = () => {
       const { cells, players } = state.results;
@@ -1124,16 +1162,19 @@ const screens = {
     update();
     pager(ctx, page, (i) => { page = i; });
     ctx.on("click", ".contest", (b) => send("contest", { cat: b.dataset.cat, id: b.dataset.id }));
+    ctx.on("click", ".flag", (b) => report(b.dataset));
+    ctx.on("click", ".versus li", toggleRow);
     ctx.on("click", ".ready", () => { after = "standings"; route(); });
     return update;
   },
 
   vote(ctx) {
     const { n } = state.vote, contest = state.contests[n], { cat } = contest, label = catOf(cat).label;
-    const row = state.results.cells[cat], authors = state.results.players.filter((p) => row[p.id].id === contest.id), x = row[authors[0].id];
+    const row = state.results.cells[cat], authors = state.results.players.filter((p) => row[p.id].id === contest.id && canContest(row[p.id])), x = row[authors[0].id];
     const eligible = state.vote.voters.includes(me), fixed = x.status === "corrected";
     const who = authors.some((p) => p.id === me) ? "răspunsul tău" : `${fixed ? "" : "zice "}${esc(listNames(authors.slice(0, 2).map((p) => p.name)))}${authors.length > 2 ? ` și încă ${authors.length - 2}` : ""}`;
-    ctx.el.innerHTML = `<header class="vh"><span class="tile">${ICON[cat]}</span><h1>Merge la ${label.toLowerCase()} cu ${state.results.letter}?</h1><strong role="timer"></strong></header><div class="fuse"><i></i></div><div class="sign"><b>${esc(judged(x))}</b></div><div class="by">${authors.slice(0, 3).map((p) => guy(p.char, "worry")).join("")}<span>${who}${fixed ? `, scris „${esc(written(x))}”` : ""}</span><a href="https://www.google.com/search?q=${encodeURIComponent(`${judged(x)} ${label}`)}" target="_blank" rel="noopener noreferrer">${ICON.search}Google</a></div>
+    const forms = [...new Set(authors.map((p) => `„${written(row[p.id])}”`))];
+    ctx.el.innerHTML = `<header class="vh"><span class="tile">${ICON[cat]}</span><h1>${fixed ? "Acceptăm corectura?" : `Merge la ${label.toLowerCase()} cu ${state.results.letter}?`}</h1><strong role="timer"></strong></header><div class="fuse"><i></i></div><div class="sign"><b>${esc(judged(x))}</b></div><div class="by">${authors.slice(0, 3).map((p) => guy(p.char, "worry")).join("")}<span>${who}${fixed ? `, scris ${esc(listNames(forms))}` : ""}</span><a href="https://www.google.com/search?q=${encodeURIComponent(`${judged(x)} ${label}`)}" target="_blank" rel="noopener noreferrer">${ICON.search}Google</a></div>
       <div class="urn" aria-hidden="true"></div><p class="tally" role="status"></p><div class="ring2"><button class="no" data-bleed><span>Respinge</span></button><button class="yes" data-bleed><span>Acceptă</span></button></div>`;
     const sign = ctx.$(".sign b"), urn = ctx.$(".urn"), tally = ctx.$(".tally"), buttons = ctx.$$(".ring2 button");
     fitText(sign, 74, 22, () => ctx.el.clientWidth - 34);

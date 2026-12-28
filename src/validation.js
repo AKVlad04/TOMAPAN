@@ -65,9 +65,9 @@ function correct(index, key) {
 }
 
 /**
- * status: empty | valid | corrected (greșeală mică, `name` e forma corectă) | unknown (poate fi contestat) | invalid.
+ * status: empty | valid | corrected (greșeală mică, `name` e forma corectă) | unknown | invalid. Ce se poate vota: canContest din rules.js.
  * `id` e același pentru toate variantele aceluiași răspuns; „!” separă un răspuns invalid („Kraków” la C) de entitatea corectă.
- * `accepted`: id-urile acceptate de jucători în partida curentă, pentru categoria dată.
+ * `accepted`: id-urile acceptate de jucători în partida curentă, pentru categoria dată; primesc `agreed`, fiindcă nu vin din dicționar.
  */
 export function check(category, letter, value, accepted = []) {
   if (!String(value || "").trim()) return { status: "empty" };
@@ -84,7 +84,7 @@ export function check(category, letter, value, accepted = []) {
   for (const candidate of [key, ...withoutArticle(category, bare)]) {
     if (index.has(candidate)) return { status: "valid", ...index.get(candidate) };
   }
-  if (accepted.includes(key)) return { status: "valid", id: key, name: String(value).trim() };
+  if (accepted.includes(key)) return { status: "valid", agreed: true, id: key, name: String(value).trim() };
   const entity = correct(index, key);
   return entity ? { status: "corrected", ...entity } : { status: "unknown", id: key };
 }

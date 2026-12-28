@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { REVEAL_MS, command, createRoom, join, leave, publicState, setOffline, tick } from "../src/game.js";
+import { REVEAL_MS, command, createRoom, join, leave, publicState, reportOf, setOffline, tick } from "../src/game.js";
 import { NOBODY, hashPassword, verifyPassword } from "../src/password.js";
 import { pickLetter, scoreRound } from "../src/scoring.js";
 import { check } from "../src/validation.js";
+import { saveReport } from "../src/reports.js";
+import { database } from "./database.js";
 import { revealMs, stopRule } from "../public/shared/rules.js";
 
 const token = (n) => String(n).padStart(20, "x");
@@ -195,8 +197,8 @@ test("contestație acceptată: se aplică echivalentelor, recalculează o singur
   assert.equal(room.contests.length, 1);
 });
 
-test("contestație respinsă: un răspuns acceptat automat pierde punctele, celălalt urcă la 20", () => {
-  const room = scored(["Zebră", "Zimbru", ""]);
+test("contestație respinsă: o corectură automată pierde punctele, celălalt urcă la 20", () => {
+  const room = scored(["Zebbra", "Zimbru", ""]);
   assert.deepEqual(scores(room), [10, 10, 0]);
   contest(room, "p3", "p1");
   vote(room, "p2", false);
@@ -205,8 +207,48 @@ test("contestație respinsă: un răspuns acceptat automat pierde punctele, cel�
   assert.deepEqual(room.proposals, []);
 });
 
+test("ce vine din dicționar nu poate fi contestat, nici ca alias sau fără diacritice; la fel golul și inițiala greșită", () => {
+  const room = scored(["Zebră", "ZEBRE", "Leu", "", "Zgribulici"]);
+  const before = scores(room);
+  for (const of of ["p1", "p2", "p3"]) assert.ok(contest(room, "p5", of).error, of);
+  contest(room, "p5", "p4");
+  assert.deepEqual([room.contests, scores(room)], [[], before]);
+
+  // Acceptat de jucători într-o rundă trecută nu înseamnă confirmat de dicționar.
+  room.results.cells.animale.p5 = { value: "Zgribulici", ...check("animale", "Z", "Zgribulici", ["zgribulici"]) };
+  assert.equal(room.results.cells.animale.p5.status, "valid");
+  contest(room, "p1", "p5");
+  assert.equal(room.contests.length, 1);
+});
+
+test("respingerea unei corecturi nu atinge același răspuns scris corect, iar autorul lui votează", () => {
+  const room = scored(["Zebră", "Zebbra", "Zzebra"]);
+  assert.deepEqual(scores(room), [5, 5, 5]);
+  contest(room, "p1", "p2");
+  assert.deepEqual(publicState(room, 0).vote.voters, ["p1"]);
+  vote(room, "p1", false);
+  assert.deepEqual(scores(room), [20, 0, 0]);
+});
+
+test("raportarea: doar pentru dicționar, o singură dată de jucător, fără efect asupra camerei", async () => {
+  const db = database("ana"), room = scored(["Zebre", "Zebbra", "Zgribulici"]);
+  room.players[1].user = "ana";
+  const report = (by, more) => reportOf(room, by, { seq: 1, cat: "animale", of: "p1", reason: "alias", ...more }, 100_000);
+  const before = structuredClone(room);
+  for (const bad of [{ of: "p2" }, { of: "p3" }, { of: "p9" }, { cat: "__proto__" }, { reason: "toString" }, { seq: 0 }, { reason: "other", note: "x".repeat(201) }, { note: {} }]) assert.equal(report("p2", bad), null);
+  assert.equal(await saveReport(db, report("p2"), 1), "saved");
+  assert.equal(await saveReport(db, report("p2", { reason: "other" }), 2), "known");
+  assert.equal(await saveReport(db, report("p3", { reason: "other", note: `  e\n${"x".repeat(190)} ` }), 3), "saved");
+  assert.equal(report("p3", { note: "doar la „Alt motiv”" }).note, null);
+  assert.deepEqual(room, before);
+  const [first, second] = (await db.prepare("SELECT * FROM answer_reports ORDER BY created_at").all()).results;
+  assert.deepEqual({ ...first }, { cat: "animale", key: "zebra", written: "zebre", reporter: "ana", reason: "alias", note: null, letter: "Z", value: "Zebre", name: "Zebră", created_at: 1 });
+  assert.equal(second.note, `e ${"x".repeat(190)}`);
+  assert.match(second.reporter, /^guest:[0-9a-f]{64}$/);
+});
+
 test("egalitate, zero voturi și zero eligibili păstrează verdictul; contestațiile se votează pe rând", () => {
-  const room = scored(["Zebră", "Zgribulici", ""]);
+  const room = scored(["Zebbra", "Zgribulici", ""]);
   contest(room, "p1", "p1");
   contest(room, "p1", "p2", 100_500);
   assert.equal(publicState(room, 0).vote.n, 0);
@@ -221,7 +263,7 @@ test("egalitate, zero voturi și zero eligibili păstrează verdictul; contesta�
   assert.deepEqual(room.contests[1].result, { yes: 0, no: 0 });
   assert.deepEqual(scores(room), [20, 0, 0]);
 
-  const all = scored(["Zebră", "zebre"]);
+  const all = scored(["Zebbra", "zzebra"]);
   contest(all, "p1", "p2");
   assert.deepEqual(all.contests[0].result, { yes: 0, no: 0 });
   assert.deepEqual(scores(all), [5, 5]);
