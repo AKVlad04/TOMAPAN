@@ -6,8 +6,11 @@
 @font-face{font-family:ArchivoWide;src:url(fonts/archivo-latin-standard-normal.woff2);font-weight:100 900;font-stretch:125%;unicode-range:U+0-FF,U+2000-206F,U+2212}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#000;-webkit-text-size-adjust:100%}
+/* iOS 26+, aplicația instalată: cât timp pagina e mai scurtă decât ecranul, WebKit îi dă un viewport fără înălțimea barei de sus și nu desenează
+   nimic sub el (WebKit 301108). O pagină cât ecranul îl primește întreg. Plafonul contează unde bara de sus e opacă: acolo 100lvh iese prea mare. */
+@media (display-mode:standalone){html,body{overflow:visible}html{min-height:min(100lvh,100% + env(safe-area-inset-top))}}
 [hidden]{display:none!important}
-#app{position:fixed;left:0;right:0;top:0;margin:0 auto;height:var(--vh,100dvh);overflow:hidden;container-type:size;--st:max(env(safe-area-inset-top),14px);--sb:max(env(safe-area-inset-bottom),16px);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#app{position:fixed;left:0;right:0;top:0;margin:0 auto;height:var(--vh,100%);overflow:hidden;container-type:size;--st:max(env(safe-area-inset-top),14px);--sb:max(env(safe-area-inset-bottom),16px);touch-action:manipulation;user-select:none;-webkit-user-select:none}
 @media (min-width:600px){#app{width:390px;height:min(844px,100dvh - 24px);top:max(12px,(100dvh - 844px)/2);border-radius:44px;box-shadow:0 0 0 9px #17181b,0 0 0 10px #34363b}}
 .screen{position:absolute;inset:0;overflow:hidden}
 button,input,a{font:inherit;color:inherit}

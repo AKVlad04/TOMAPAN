@@ -70,7 +70,7 @@ dialog:where(.foaie) button{flex:none;background:none;color:inherit;padding:0;fo
 /* acasă: trei etaje care umplu exact ecranul */
 .acasa{display:grid;grid-template-rows:auto minmax(0,2.55fr) minmax(0,1.12fr) minmax(0,1.05fr);height:100%}
 .acasa .banda{height:auto;margin-top:calc(var(--gap) - var(--d))}.acasa .cap+.banda{margin-top:0;clip-path:polygon(0 var(--d),100% 0,100% calc(100% - var(--d)),0 100%)}
-.acasa .ultima{clip-path:polygon(0 var(--d),100% 0,100% 100%,0 100%)}
+.acasa{padding-bottom:env(safe-area-inset-bottom)}.acasa .ultima{clip-path:polygon(0 var(--d),100% 0,100% 100%,0 100%);margin-bottom:calc(env(safe-area-inset-bottom)*-1)}.acasa .ultima .fata{bottom:env(safe-area-inset-bottom)} /* galbenul ajunge la margine, conținutul stă deasupra barei de gesturi */
 .cap{display:flex;align-items:center;height:calc(min(68px,10.5cqh) + var(--sa));padding:calc(6px + var(--sa)) 6px 0 12px;position:relative;z-index:3;margin-bottom:calc(var(--d)*-.55)}
 .cap .eu{width:48px;height:48px;background:var(--c);clip-path:polygon(0 3px,100% 0,100% calc(100% - 3px),0 100%);overflow:hidden;flex:none;display:grid;place-items:center}.cap .eu{position:relative}.cap .eu .g{--w:80px;position:absolute;left:-16px;top:-8px}
 .cap .sigla{flex:1;display:grid;place-items:center}.cap .sigla svg{height:29px;width:auto;overflow:visible;max-width:46cqw}
