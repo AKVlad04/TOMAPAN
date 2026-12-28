@@ -2,10 +2,11 @@
 import { BOLT, CROWN, ICON, TINT, guy } from "./art.js";
 import { $, $$, calm, clamp, count, esc, fitText, html } from "./ui.js";
 import { CATEGORIES, ENOUGH, LETTERS } from "./shared/rules.js";
+import { GAMES } from "./shared/games.js";
 
 const TABS = [["Carieră", "crown"], ["Performanță", "abc"], ["Stil", "bolt"], ["Istoric", "clock"]];
 const SHOWN = 30; // câte partide încap în grafic, cât să rămână ușor de atins
-const MODE = { classic: "Classic" };
+const modeOf = (g) => GAMES[g.mode]?.name ?? esc(g.mode);
 
 let stats = null, list = null; // ce s-a citit deja; se uită la revenirea în profil
 let tab = 0, letter = null, scrolled = 0, opened = null, openedRound = 0;
@@ -17,6 +18,8 @@ export const percent = (k) => (k == null ? "–" : `${Math.round(k * 100)}%`);
 export const many = (n, one, more) => (n === 1 ? one : `${n} ${n === 0 || (n % 100 > 0 && n % 100 < 20) ? "" : "de "}${more}`);
 /** Doar cuvântul, când numărul stă separat, mare: „20” + „de runde”. */
 export const noun = (n, one, more) => (n === 1 ? one : many(n, one, more).slice(`${n} `.length));
+/** Cele patru cifre din profil și din fișa unui prieten; `s` null cât se încarcă. */
+export const factsOf = (s) => [[s ? s.wins : "–", s ? `${noun(s.wins, "victorie", "victorii")} din ${s.games}` : "victorii"], [s?.games ? num(s.average, 0) : "–", "pe partidă"], [s?.record ?? "–", "record"], [s?.bestLetter ?? "–", "litera bună"]].map(([n, text]) => `<p><b class="tt">${n}</b><span>${text}</span></p>`).join("");
 const rounds = (n) => many(n, "o rundă", "runde");
 const seconds = (ms) => (ms == null ? "–" : `${num(ms / 1000)} s`);
 const labelOf = (id) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
@@ -161,7 +164,7 @@ function style(s, char) {
 
 // ---------- istoric ----------
 
-const row = (g) => `<li><button data-game="${g.id}" class="${g.outcome ?? "gone"}"><b class="pos" aria-label="${place(g)}">${g.rank ?? "–"}</b><span class="t"><em>${when(g.at)}</em><small>${rounds(g.rounds)}, ${MODE[g.mode] ?? esc(g.mode)}${g.outcome ? "" : ", neclasată"}</small><span class="heads">${g.players.map((p) => `<i>${guy(p.char, p.seat === g.seat ? FACE[g.outcome] ?? "calm" : "calm")}<span>${p.seat === g.seat ? "Tu" : esc(p.name)}</span></i>`).join("")}</span></span><strong>${g.score}</strong></button></li>`;
+const row = (g) => `<li><button data-game="${g.id}" class="${g.outcome ?? "gone"}"><b class="pos" aria-label="${place(g)}">${g.rank ?? "–"}</b><span class="t"><em>${when(g.at)}</em><small>${rounds(g.rounds)}, ${modeOf(g)}${g.outcome ? "" : ", neclasată"}</small><span class="heads">${g.players.map((p) => `<i>${guy(p.char, p.seat === g.seat ? FACE[g.outcome] ?? "calm" : "calm")}<span>${p.seat === g.seat ? "Tu" : esc(p.name)}</span></i>`).join("")}</span></span><strong>${g.score}</strong></button></li>`;
 const history = () => `<ul class="past">${list.games.map(row).join("")}</ul>${list.more ? '<button class="older">Partide mai vechi</button>' : ""}`;
 
 // ---------- fără partide ----------
@@ -246,7 +249,7 @@ export const statsScreens = ({ api, show, user, top, greet, pager, play }) => ({
       const nameOf = (p) => (p.seat === g.me ? "Tu" : esc(p.name)), by = (seat) => g.players.find((p) => p.seat === seat);
       const best = Math.max(1, ...g.players.map((p) => p.score)), ranked = g.players.filter((p) => p.outcome), winners = ranked.filter((p) => p.rank === 1);
       const title = !ranked.length ? "Fără clasament" : winners.length > 1 ? "Egalitate" : winners[0].seat === g.me ? "Ai câștigat" : `Câștigă ${esc(winners[0].name)}`;
-      const final = `<section class="scroll"><h2>${title}</h2><p class="hush">${rounds(g.rounds.length)}, ${MODE[g.mode] ?? esc(g.mode)}</p><ol class="run in" style="--n:${g.players.length}">${g.players.map((p) => `<li class="${p.outcome ? "" : "off"}" style="--w:${p.score / best};--w0:0;--from:0;--t:${TINT[p.char]}"><div class="lane"><span><em>${p.rank ? `${p.rank}. ` : ""}${nameOf(p)}</em></span></div><div class="rider">${guy(p.char, p.rank === 1 ? "win" : p.outcome ? "calm" : "worry")}</div><b>${p.score}</b>${p.outcome || !ranked.length ? "" : "<small>a ieșit</small>"}</li>`).join("")}</ol></section>`;
+      const final = `<section class="scroll"><h2>${title}</h2><p class="hush">${rounds(g.rounds.length)}, ${modeOf(g)}</p><ol class="run in" style="--n:${g.players.length}">${g.players.map((p) => `<li class="${p.outcome ? "" : "off"}" style="--w:${p.score / best};--w0:0;--from:0;--t:${TINT[p.char]}"><div class="lane"><span><em>${p.rank ? `${p.rank}. ` : ""}${nameOf(p)}</em></span></div><div class="rider">${guy(p.char, p.rank === 1 ? "win" : p.outcome ? "calm" : "worry")}</div><b>${p.score}</b>${p.outcome || !ranked.length ? "" : "<small>a ieșit</small>"}</li>`).join("")}</ol></section>`;
       const answer = (r, cat, contest) => (a) => {
         const p = by(a.seat), voted = a.status === "valid" && a.points ? null : contest(a); // votul despre o formă greșită nu privește forma din dicționar
         const note = voted ? { accepted: "Acceptat prin vot", rejected: "Respins prin vot", tie: "Vot la egalitate" }[voted.verdict]

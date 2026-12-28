@@ -1,34 +1,37 @@
-import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NAME, MAX_NOTE, MAX_PLAYERS, MIN_PLAYERS, PASSWORD, REASONS, REVEAL, REACTIONS, SETTINGS, USERNAME, canContest, cleanName, countFilled, inDictionary, revealMs, stopRule } from "./shared/rules.js";
+import { CATEGORIES, CHARACTERS, MAX_NAME, PASSWORD, REACTIONS, USERNAME, cleanName } from "./shared/rules.js";
+import { GAMES, defaults, playable } from "./shared/games.js";
 import { connect } from "./net.js";
-import { CROWN, ICON, TINT, guy, logo } from "./art.js";
-import { $, app, calm, clamp, count, esc, fitText, html, mount, replay, screen, shake, sync } from "./ui.js";
-import { drawReveal, fontsReady, table } from "./reveal.js";
-import { pose, react } from "./react.js";
+import { ICON, TINT } from "./art.js";
+import { $, $$, app, calm, clamp, esc, fitText, html, mount, screen, shake } from "./ui.js";
+import { SOON, about, accentOf, band, bigLogo, closeSheet, colorOf, drawSheet, fieldOf, head, label, morph, on, openSheet, playersOf, row, sceneOf, sheetHead, smallLogo, wipe } from "./arcade.js";
+import { face, glance, guy3d, hop, pose, react, tap } from "./guy3d.js";
+import { greet, pager, top } from "./flat.js";
 import { socialKit } from "./social.js";
-import { forget, statsScreens } from "./stats.js";
+import { factsOf, forget, statsScreens } from "./stats.js";
 import { keepUpdated } from "./pwa.js";
+import * as classic from "./games/classic.js";
+
+/** Interfața fiecărui joc jucabil: `create(kit)` face ecranele partidei, `OPTIONS` și `summary` descriu regulile alese de gazdă. */
+const UI = { classic };
 
 let net = null;
 let me = null;
 let state = null;
+let hello = null; // răspunsul camerei la intrare, dat jocului odată cu prima stare
 let clockOffset = -Infinity; // ora serverului − ora telefonului
-let draft = { seq: 0, answers: {}, at: {} }; // at: când s-a schimbat ultima dată fiecare răspuns, în ms de la începutul rundei
-let finalSentFor = -1;
-let saveTimer = null;
 
 // Ce ține doar de acest telefon, nu de cameră.
-let view = "home"; // ecranul dinaintea camerei: home, name, join, create, login, signup, profile, settings, password, stats, game, friends, find
+let view = "welcome"; // ecranul dinaintea camerei: welcome, home, arcade, card, name, join, create, login, signup, profile, settings, password, stats, game, friends, find
 let intent = null; // ce urmează după nume: { code } sau { create: true }
 let creating = false;
-let rules = Object.fromEntries(Object.entries(SETTINGS).map(([k, s]) => [k, s.default]));
+let card = "classic"; // jocul din prezentarea deschisă
+let pick = null; // jocul camerei care se pregătește; null = se alege în lobby
+let rules = null; // regulile lui
 let newRoom = false; // camera tocmai creată primește regulile alese la primul mesaj
-let editing = false; // gazda schimbă regulile din lobby
 let choosing = false; // jucătorul își schimbă personajul din lobby
-let after = "standings"; // după prezentare: standings sau results
-let seen = {}; // punctele văzute deja pe ecran la fiecare categorie, ca o corecție prin vot să pornească de la ele
-let page = 0; // pagina de rezultate deschisă
-let drawnSeq = -1; // runda a cărei extragere s-a încheiat pe acest telefon
-let stoppedAt = 0;
+let introduced = false; // introducerea se vede o singură dată la o deschidere
+let fresh = false; // cont abia creat: urmează alegerea personajului
+let scrolled = 0; // cât era derulat Arcade
 let waitTimer = null;
 let offline = false; // serverul nu răspunde; se vede doar când nu suntem deja într-o cameră
 
@@ -36,16 +39,7 @@ const serverNow = () => Date.now() + clockOffset;
 const self = () => state.players.find((p) => p.id === me);
 const isHost = () => state.host === me;
 const onlineCount = () => state.players.filter((p) => p.online).length;
-const isPlaying = () => state.phase === "playing" || state.phase === "grace";
-const isLastRound = () => state.settings.rounds > 0 && state.round >= state.settings.rounds;
-const catOf = (id) => CATEGORIES.find((c) => c.id === id) ?? { id, label: id, one: id };
 const nameOf = (p) => (p.id === me ? "Tu" : esc(p.name));
-const roundOf = () => `Runda ${state.round}${state.settings.rounds ? ` din ${state.settings.rounds}` : ""}`;
-const secondsLeft = () => (state.deadline ? Math.max(0, (state.deadline - serverNow()) / 1000) : Infinity);
-const mood = (svg, m) => { const c = `guy m-${m}`; if (svg.getAttribute("class") !== c) svg.setAttribute("class", c); };
-/** „5 puncte”, „105 puncte”, dar „20 de puncte”. */
-const points = (n) => (n === 0 || (n % 100 > 0 && n % 100 < 20) ? "puncte" : "de puncte");
-const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} și ${names.at(-1)}`);
 
 // ---------- memorie locală ----------
 
@@ -87,17 +81,19 @@ async function api(method, path, body) {
     if (res.status === 401 && user) { user = null; social.account(); if (!net) show("login"); }
     throw Object.assign(new Error(data.error), { status: res.status });
   }
-  if ("user" in data) { user = data.user; social.account(); }
+  if ("user" in data) { user = data.user; if (user) remember(); social.account(); }
   return data;
 }
 /** Prietenii, prezența și invitațiile. Jocul merge și fără ele. */
 const social = socialKit({
-  api, show, user: () => user, top, greet, pager, note, ask,
+  api, show, user: () => user, char: () => face0(), note, ask,
   room: () => state && { code: state.code, playing: !["lobby", "finished"].includes(state.phase), users: state.players.map((p) => p.user) },
   inviteTo: (id) => state?.phase === "lobby" && net?.send({ t: "invite", user: id }),
   enterRoom: (code) => { screen().el.inert = true; net?.send({ t: "leave" }); reset(); intent = null; enter(code); },
 });
 /** Întreabă serverul cine suntem. Fără conturi se joacă în continuare ca invitat; fără server, deloc. */
+let known = Boolean(store("tomapan_known") || myName); // a mai intrat aici: Home se deschide direct
+const remember = () => { known = true; store("tomapan_known", "1"); };
 const probe = () => api("GET", "").then(() => { offline = false; }, (e) => { offline = e.status === undefined; });
 const loaded = probe();
 addEventListener("offline", () => { offline = true; route(); });
@@ -106,6 +102,9 @@ const updates = keepUpdated(() => !net && view === "home" && !$("dialog[open]"))
 
 /** Cu ce intră în cameră: profilul contului sau numele și personajul de pe acest telefon. */
 const myself = () => user ?? { name: myName, char: look.char };
+const face0 = () => myself().char ?? 6;
+/** Unde duce „înapoi” din autentificare. */
+const landing = () => (known ? "home" : "welcome");
 
 // ---------- anunțuri și întrebări ----------
 
@@ -135,33 +134,16 @@ function ask(question, yes, action) {
   box.showModal();
 }
 
-/** De ce e greșit un răspuns din dicționar? Jocul merge mai departe în spate, iar alegerea ajunge doar la administrator. */
-function report({ cat, of }) {
-  const box = $("#report"), c = state.results.cells[cat][of];
-  $("p", box).textContent = `Ce e greșit la „${written(c)}”?`;
-  $("small", box).textContent = `${catOf(cat).label}, în dicționar: ${c.name}. Punctele din partidă nu se schimbă.`;
-  $("form", box).innerHTML = `${Object.entries(REASONS).map(([id, text]) => `<button value="${id}"${id === "other" ? ' type="button"' : ""}>${text}</button>`).join("")}<button value="">Renunță</button>`;
-  // „Alt motiv” cere întâi o explicație, care poate rămâne goală.
-  $("[type=button]", box).onclick = () => {
-    $("form", box).innerHTML = `<textarea rows="3" maxlength="${MAX_NOTE}" enterkeyhint="send" aria-label="Explicație, opțional" placeholder="Spune pe scurt ce e greșit (opțional)"></textarea><button value="">Renunță</button><button value="other">Trimite</button>`;
-    const field = $("textarea", box);
-    field.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("[value=other]", box).click(); } };
-    field.focus();
-  };
-  box.returnValue = "";
-  box.onclose = () => { if (box.returnValue) send("report", { cat, of, reason: box.returnValue, note: $("textarea", box)?.value }); };
-  box.showModal();
-}
-const REPORTED = {
-  saved: "Mulțumim! Raportul a fost trimis.", known: "Ai raportat deja acest răspuns.",
-  limit: "Ai trimis multe rapoarte. Încearcă mai târziu.", failed: "Raportul nu a fost salvat. Încearcă din nou.",
-};
-
 app.addEventListener("click", (e) => {
-  if (e.target.closest(".exit")) ask("Ieși din cameră?", "Ies", exitRoom);
-  if (e.target.closest(".about")) $("#about").showModal();
-  const go = e.target.closest("[data-view]");
-  if (go) show(go.dataset.view);
+  const at = (sel) => e.target.closest(sel);
+  if (at(".exit")) ask("Ieși din cameră?", "Ies", exitRoom);
+  if (at(".about")) $("#about").showModal();
+  if (at(".guest")) { remember(); show("home"); }
+  if (at("[data-tap]")) tap($(".g", at("[data-tap]")));
+  const go = at("[data-view]"), game = at("[data-card]"), create = at("[data-new]");
+  if (go) { if (go.dataset.view === "home") intent = null; show(go.dataset.view); }
+  if (game) { card = game.dataset.card; show("card"); }
+  if (create) { pick = create.dataset.new || null; rules = pick && defaults(pick); begin({ create: true }); }
 });
 
 // ---------- intrare și ieșire ----------
@@ -180,19 +162,13 @@ async function begin(next) {
 
 function reset() {
   net?.close();
-  net = me = state = null;
-  draft = { seq: 0, answers: {}, at: {} };
-  seen = {};
-  finalSentFor = drawnSeq = -1;
-  newRoom = editing = choosing = lost = false;
-  after = "standings";
-  page = 0;
-  clearTimeout(saveTimer);
-  saveTimer = null;
+  net = me = state = hello = null;
+  newRoom = choosing = lost = false;
+  for (const game of Object.values(games)) game.reset();
   clearTimeout(waitTimer);
   waitTimer = null;
   if ($("#ask").open) $("#ask").close();
-  $("#report").close();
+  closeSheet();
   social.leftRoom();
   updates.check();
   store("tomapan_room", "");
@@ -211,7 +187,7 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    path: `/api/rooms/${code}/ws`, hello: { t: "join", token, name: myself().name, look: user ? { char: user.char } : look },
+    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 2, token, name: myself().name, look: user ? { char: user.char } : look },
     onMessage,
     onOnline: (ok) => {
       lost = !ok && Boolean(state);
@@ -235,7 +211,7 @@ async function openRoom() {
   creating = true;
   screen().update?.();
   try {
-    const res = await fetch("/api/rooms", { method: "POST" });
+    const res = await fetch("/api/rooms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: pick }) });
     if (!res.ok) throw new Error();
     const { code } = await res.json();
     newRoom = true;
@@ -254,62 +230,69 @@ function onMessage(msg) {
   if (msg.t === "error") return note(msg.message);
   if (msg.t === "welcome") {
     me = msg.id;
-    finalSentFor = -1;
+    hello = msg;
     clockOffset = -Infinity;
-    // Aceeași rundă: ce e pe ecran e mai nou decât ce a apucat să ajungă la server.
-    if (draft.seq === msg.seq) sendAnswers();
-    else draft = { seq: msg.seq, answers: msg.answers, at: {} };
     return;
   }
   if (msg.t === "react") return screen().el.react?.(msg);
   if (msg.t === "invited") return social.invited(msg);
-  if (msg.t === "reported") return note(REPORTED[msg.state]);
-  if (msg.t !== "state") return;
+  if (msg.t !== "state") return games[state?.mode]?.message(msg);
   const before = state;
   state = msg;
   // Mesajul care a călătorit cel mai puțin dă ora cea mai exactă; așa nici animațiile nu tresar la fiecare mesaj.
   clockOffset = Math.max(clockOffset, msg.now - Date.now());
-  if (draft.seq !== msg.seq) draft = { seq: msg.seq, answers: {}, at: {} };
-  if (before?.seq !== msg.seq) { after = "standings"; page = 0; seen = {}; }
   // Doar la prima intrare: după refresh, personajul din cameră poate fi altul pentru că așa a ales.
   if (!before && msg.phase === "lobby" && msg.code !== store("tomapan_room") && myself().char != null && self().char !== myself().char) note("Personajul tău e deja luat. Atinge-l pe cel primit ca să alegi altul.");
-  if (before && before.phase !== msg.phase) { note(""); social.closeSheet(); }
-  if (before && (before.phase !== msg.phase || (msg.vote && !before.vote))) $("#report").close(); // votul are doar 15 secunde
+  if (before && before.phase !== msg.phase) { note(""); closeSheet(); }
   if (before && before.host !== me && msg.host === me) note("Acum ești gazda camerei.");
   store("tomapan_room", msg.code);
   if (newRoom && msg.phase === "lobby" && isHost()) {
     newRoom = false;
-    send("settings", { settings: rules });
+    if (msg.mode && rules) send("settings", { settings: rules });
   }
-  if (msg.phase === "collecting" && self()?.inRound && finalSentFor !== msg.seq && sendAnswers({ final: true })) finalSentFor = msg.seq;
-  if (before?.phase === "playing" && !before.stoppedBy && msg.stoppedBy === me) stoppedAt = Date.now();
+  const game = games[msg.mode];
+  if (hello) game?.welcome(hello);
+  hello = null;
+  game?.update(msg, before, me);
   route();
+  drawSheet();
   social.drawKnock();
-}
-
-function sendAnswers(extra) {
-  clearTimeout(saveTimer);
-  saveTimer = null;
-  return net?.send({ t: "answers", seq: draft.seq, answers: draft.answers, at: draft.at, ...extra });
 }
 
 const send = (t, extra) => {
   if (!net?.send({ t, seq: state.seq, ...extra })) note("Nu ești conectat. Încearcă din nou imediat.");
 };
 
-document.addEventListener("visibilitychange", () => { if (document.hidden && saveTimer) sendAnswers(); });
+/** Partida fiecărui joc, cu ecranele și starea ei de pe telefon. */
+const games = Object.fromEntries(Object.entries(UI).map(([mode, ui]) => [mode, ui.create({
+  send, note, ask, route, exitRoom, serverNow, self, isHost, nameOf, social, user: () => user, post: (msg) => net?.send(msg),
+})]));
+
+document.addEventListener("visibilitychange", () => { if (document.hidden) games[state?.mode]?.save(); });
 
 // ---------- ce ecran se vede ----------
 
+/** Cât de adânc e un ecran: spre unul mai puțin adânc se merge înapoi. */
+const DEPTH = { welcome: 0, home: 1, arcade: 2, join: 2, profile: 2, login: 2, signup: 2, create: 3, card: 3, friends: 3, settings: 3, find: 4, password: 4, lobby: 5, name: 6 };
+function turn(old, now, done) {
+  if (![old, now].every((x) => x.el.classList.contains("ecran"))) return false;
+  const opening = now.name === "card";
+  if (opening !== (old.name === "card") && ["home", "arcade"].includes(opening ? old.name : now.name) && morph(old.el, now.el, card, opening, done)) return true;
+  // După nume se merge mai departe, chiar dacă ecranul următor stă, de obicei, mai sus.
+  const onward = old.id === "name:" && ["create", "lobby", "wait"].includes(now.name);
+  wipe(old.el, now.el, done, !onward && DEPTH[now.name] < DEPTH[old.name]);
+  return true;
+}
+
 function open(name, key = "", cut = false) {
   const id = `${name}:${key}`;
-  if (screen()?.id === id) screen().update?.();
-  else mount(id, name, screens[name], cut);
+  if (screen()?.id === id) return screen().update?.();
+  mount(id, name, own[name] ? (ctx) => { ctx.el.classList.add("ecran"); return own[name](ctx); } : flat[name] ?? games[state.mode].screens[name], cut, turn);
 }
 
 function route() {
-  if (offline && !state && (net || view === "home")) return open("offline");
-  if (!net) return open(view);
+  if (offline && !state && (net || ["home", "welcome"].includes(view))) return open("offline");
+  if (!net) return open(view, view === "card" ? card : "");
   if (!state) {
     if (screen()?.name === "offline") return open("wait");
     // Conectarea durează de obicei o clipă; ecranul de așteptare apare doar dacă întârzie.
@@ -317,138 +300,81 @@ function route() {
     return;
   }
   clearTimeout(waitTimer);
-  const { phase, seq } = state;
-  const now = screen();
-  if (phase === "lobby") {
-    editing &&= isHost();
-    return editing ? open("create", "room") : choosing ? open("name", "room") : open("lobby", state.code);
-  }
-  editing = choosing = false;
-  if (phase === "starting" || (phase === "playing" && drawnSeq !== seq && state.startedAt > serverNow())) return open("draw", seq);
-  if (isPlaying() || phase === "collecting") return open("round", seq, now?.name === "draw");
-  if (phase === "finished") return open("podium", seq);
-  // Cine a apăsat STOP vede întâi lovitura, apoi rezultatele.
-  const slam = stoppedAt + 800 - Date.now();
-  if (now?.name === "round" && slam > 0) return void setTimeout(() => state && route(), slam);
-  if (now?.name === "vote" && !now.done) return now.update();
-  if (state.vote) return open("vote", `${seq}:${state.vote.n}`);
-  if (state.reveal) return open("reveal", seq);
-  open(after, seq);
+  if (state.phase === "lobby") return choosing ? open("name", "room") : open("lobby", state.code);
+  choosing = false;
+  games[state.mode].route(open);
 }
 
 // ---------- bucăți comune ----------
 
-function top(title, back, extra = "") { return `<header class="top"><button ${back} aria-label="Înapoi">${ICON.back}</button><h1>${title}</h1>${extra}</header>`; }
-const EXIT = `<button class="exit" type="button" aria-label="Ieși din cameră">${ICON.exit}</button>`;
+/** Rândul cu jocul camerei; atins, deschide lista de jocuri. */
+const slot = (mode, { sub = mode ? about(mode) : "Alegi acum sau din cameră.", extra = "" } = {}) => (mode ? band(mode, { attr: "data-pick", sub, extra })
+  : `<button class="banda" type="button" data-pick style="--c:#fff"><span class="fata"><span class="txt"><b class="tt">Niciun joc încă</b><small>${esc(sub)}</small></span><img src="/img/obj/intrebare.webp" alt="">${extra}</span></button>`);
 
-/** Pagini orizontale cu file: se trec cu degetul sau din file. `onTurn(i)` se cheamă și la prima așezare. */
-function pager(ctx, start, onTurn) {
-  const area = ctx.$(".view"), track = ctx.$(".track"), tabs = ctx.$$(".tabs button");
-  let at = start;
-  const turn = (i, instant) => {
-    at = clamp(i, 0, tabs.length - 1);
-    if (instant) track.style.transition = "none";
-    track.style.transform = `translateX(${-100 * at}%)`;
-    if (instant) { void track.offsetWidth; track.style.transition = ""; }
-    tabs.forEach((t, k) => t.setAttribute("aria-current", k === at));
-    [...track.children].forEach((s, k) => { s.inert = k !== at; });
-    onTurn(at);
-  };
-  turn(start, true);
-  let sx = null, sy = 0;
-  area.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-  area.addEventListener("touchend", (e) => {
-    if (sx == null) return;
-    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-    sx = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) turn(at + (dx < 0 ? 1 : -1));
-  });
-  ctx.on("click", "[data-i]", (b) => turn(Number(b.dataset.i)));
-}
+/** Regulile pe care le poate schimba gazda, cu valorile alese apăsate. */
+const options = (mode, values) => Object.entries(UI[mode].OPTIONS).map(([k, { name, text }]) => `<div class="setare" role="group" aria-label="${name}"><span>${name}</span><div>${GAMES[mode].settings[k].options.map((v) => `<button type="button" data-set="${k}" data-v="${v}" aria-pressed="${values[k] === v}">${text(v)}</button>`).join("")}</div></div>`).join("");
+const valueOf = (b, mode) => GAMES[mode].settings[b.dataset.set].options.find((v) => String(v) === b.dataset.v);
 
-/** Fiecare personaj are gestul lui; atins din nou, trece la următorul. */
-const GESTURES = [
-  { mood: "shout", ms: 620, frames: [{ transform: "none" }, { transform: "scale(1.12,.84)", offset: 0.15 }, { transform: "translateY(-42%) scale(.94,1.1)", offset: 0.45 }, { transform: "scale(1.1,.88)", offset: 0.78 }, { transform: "none" }] },
-  { mood: "win", ms: 760, frames: [{ transform: "none" }, { transform: "scale(1.1,.86)", offset: 0.15 }, { transform: "translateY(-30%) rotate(180deg)", offset: 0.5 }, { transform: "translateY(0) rotate(360deg) scale(1.08,.9)", offset: 0.85 }, { transform: "rotate(360deg)" }] },
-  { mood: "worry", ms: 700, frames: [0, -13, 12, -9, 7, -3, 0].map((r) => ({ transform: `rotate(${r}deg)` })) },
-  { mood: "happy", ms: 720, frames: [{ transform: "none" }, { transform: "scale(1.22,.5)", offset: 0.3 }, { transform: "scale(1.2,.54)", offset: 0.55 }, { transform: "scale(.88,1.18)", offset: 0.75 }, { transform: "none" }] },
-  { mood: "shout", ms: 700, frames: [{ transform: "none" }, { transform: "scaleX(-1)", offset: 0.35 }, { transform: "scaleX(-1) translateY(-8%)", offset: 0.6 }, { transform: "none" }] },
-  { mood: "win", ms: 860, frames: [0, -22, 0, -15, 0, -7, 0].map((y, i) => ({ transform: `translateY(${y}%) rotate(${i % 4 === 1 ? -7 : i % 4 === 3 ? 7 : 0}deg)` })) },
-];
-function greet(ctx, button, char, rest) {
-  button.taps = (button.taps ?? -1) + 1;
-  const { frames, ms, mood: face } = GESTURES[(char + button.taps) % GESTURES.length], svg = $(".guy", button);
-  svg.style.transformOrigin = "50% 100%";
-  if (!calm) svg.animate(frames, { duration: ms, easing: "cubic-bezier(.3,0,.3,1)" });
-  mood(svg, face);
-  clearTimeout(button.calmDown);
-  button.calmDown = ctx.after(ms + 250, () => mood(svg, rest));
+let choose = null; // ce se întâmplă cu jocul ales din listă
+function gamesSheet(current, then) {
+  choose = then;
+  openSheet(() => `${sheetHead("Alege jocul")}<div class="curge lista">${Object.keys(GAMES).map((mode, i) => band(mode, { attr: `data-put="${mode}" aria-pressed="${mode === current}" ${playable(mode) ? "" : "disabled"}`, sub: playable(mode) ? about(mode) : "În curând", soon: false, lazy: i > 6, extra: mode === current ? `<span class="ales">${ICON.check}</span>` : "" })).join("")}</div>`, "Alege jocul", "foaie");
 }
-/** Privirea personajului, în procente din cât se pot mișca pupilele. */
-function glance(svg, x, y) { svg.style.setProperty("--lx", `${x * 4}px`); svg.style.setProperty("--ly", `${y * 4}px`); }
+/** Regulile jocului din lobby: gazda le schimbă, ceilalți le citesc. */
+function rulesSheet() {
+  if (!state.mode) return note(isHost() ? "Alege întâi un joc." : "Gazda nu a ales încă un joc.");
+  openSheet(() => {
+    if (!state?.mode) return "";
+    const { mode, settings } = state;
+    return `${sheetHead(`Regulile ${GAMES[mode].name}`)}<div class="curge corpul">${isHost() ? `<div class="setari">${options(mode, settings)}</div>` : `<p class="alese">${UI[mode].summary(settings)}</p>`}<ul class="reguli" style="--k:${accentOf(mode)}">${GAMES[mode].rules.map((x) => `<li>${x}</li>`).join("")}</ul></div>`;
+  }, "Regulile", "foaie");
+}
+$("#sheet").addEventListener("click", (e) => {
+  const put = e.target.closest("[data-put]"), set = e.target.closest("#sheet [data-set]");
+  if (put) { closeSheet(); choose(put.dataset.put); }
+  if (set) send("settings", { settings: { [set.dataset.set]: valueOf(set, state.mode) } });
+});
+const dailySheet = () => openSheet(() => `${sheetHead("Provocarea zilei")}<div class="corpul"><p class="tare">Fiecare categorie are litera ei. Toată lumea primește în aceeași zi aceleași șapte.</p><ul class="sapte" aria-hidden="true">${CATEGORIES.map((c) => `<li>${ICON[c.id]}<b>?</b></li>`).join("")}</ul><p class="sters">Ai o singură încercare, iar la miezul nopții vine alta.</p></div><div class="bara"><button disabled>În curând</button></div>`, "Provocarea zilei", "foaie");
 
-/** Personajul mare urmărește degetul. */
-function follow(ctx, hero) {
-  ctx.el.addEventListener("pointermove", (e) => {
-    const a = hero.getBoundingClientRect();
-    glance(hero, clamp((e.clientX - a.left - a.width / 2) / a.width, -1, 1), clamp((e.clientY - a.top - a.height / 2) / a.height, -1, 1));
-  });
-}
-/** Schimbă personajul mare; cel nou intră din partea din care a fost ales. */
-function swap(hero, char, from) {
-  hero.innerHTML = guy(char, "happy");
-  hero.style.setProperty("--t", TINT[char]);
-  if (from && !calm) hero.firstElementChild.animate([{ transform: `translateX(${from * 60}%) scale(.8)`, opacity: 0 }, { transform: "translateX(-4%) scale(1.04,.97)", opacity: 1, offset: 0.65 }, { transform: "none" }], { duration: 320, easing: "ease-out" });
-}
-
+const shortPassword = (v) => (v.length < PASSWORD.min ? `Parola are cel puțin ${PASSWORD.min} caractere.` : "");
 /**
- * Ecranele cu parolă. Personajul păzește intrarea: citește ce scrii, închide ochii la parolă și spune ce nu a mers.
- * `blame` leagă un răspuns al serverului de câmpul vinovat.
+ * Ecranele cu parolă. Personajul păzește intrarea: citește ce scrii, își acoperă ochii la parolă și spune ce nu a mers.
+ * `blame` leagă un răspuns al serverului de câmpul vinovat; `other`: [ecran, text] pentru cine a greșit ușa.
  */
-function gate(ctx, { title, back, side = "", char, pick, hello, fields, go, blame = {}, submit, cheer }) {
-  ctx.el.classList.add("gate");
-  ctx.el.innerHTML = `${top(title, `data-view="${back}"`, side)}<form novalidate><p class="say" id="say" role="status">${hello}</p>
-    <div class="door"><button class="hero" type="button" aria-label="Salută personajul"></button>${pick ? `<button type="button" data-step="-1" aria-label="Personajul anterior">${ICON.back}</button><button type="button" data-step="1" aria-label="Personajul următor">${ICON.next}</button>` : ""}</div>
-    <div class="fields">${user ? `<input hidden name="username" autocomplete="username" value="${esc(user.username)}" />` : ""}${fields.map((f) => `<div class="field"><label for="${f.id}">${f.label}</label><input id="${f.id}" name="${f.id}" type="${f.secret ? "password" : "text"}" autocomplete="${f.auto}" maxlength="${f.secret ? PASSWORD.max : 20}" aria-describedby="say" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" />${f.secret ? `<button type="button" class="peep" aria-pressed="false" aria-label="Arată: ${f.label}">Arată</button>` : ""}</div>`).join("")}</div><div class="bar"><button>${go}</button></div></form>`;
-  const hero = ctx.$(".hero"), say = ctx.$(".say"), button = ctx.$(".bar button"), inputs = fields.map((f) => ctx.$(`#${f.id}`));
+function gate(ctx, { title, back, other, color, char, hello, fields, go, blame = {}, submit, cheer, next }) {
+  ctx.el.innerHTML = `<form class="tot" novalidate><div class="scena" style="${color ? on(color) : fieldOf(char)}">${head(title, `type="button" data-view="${back}"`)}${buddy(char)}</div><p class="zi" id="say" role="status"><span>${hello}</span></p>
+    <div class="campuri">${user ? `<input hidden name="username" autocomplete="username" value="${esc(user.username)}" />` : ""}${fields.map((f) => `<div class="camp"><label for="${f.id}">${f.label}</label><input id="${f.id}" name="${f.id}" type="${f.secret ? "password" : "text"}" autocomplete="${f.auto}" maxlength="${f.secret ? PASSWORD.max : 20}" aria-describedby="say" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" />${f.secret ? `<button type="button" class="peep" aria-pressed="false" aria-label="Arată: ${f.label}">Arată</button>` : ""}</div>`).join("")}</div>
+    ${other ? `<p class="mijloc"><button type="button" class="leg" data-view="${other[0]}">${other[1]}</button>${intent ? "" : ' <button type="button" class="leg guest">Joc fără cont</button>'}</p>` : ""}<div class="bara"><button>${label(go, "next")}</button></div></form>`;
+  const g = ctx.$(".g"), say = ctx.$(".zi"), button = ctx.$(".bara button"), inputs = fields.map((f) => ctx.$(`#${f.id}`));
   let busy = false;
-  const face = () => {
-    const i = inputs.indexOf(document.activeElement), hidden = inputs[i]?.type === "password";
-    mood($(".guy", hero), hidden ? "shy" : "happy");
-    if (i >= 0 && !hidden) glance(hero, clamp(inputs[i].value.length / 8 - 1, -1, 1), 1);
+  const look = () => {
+    const input = inputs.find((i) => i === document.activeElement);
+    if (input && fields[inputs.indexOf(input)].secret) { face(g, input.type === "password" ? "hide" : "peek"); return glance(g, 0.5, 0.6, true); }
+    face(g, "happy");
+    glance(g, input ? (clamp(input.value.length / 14, 0, 1) * 1.6 - 0.8).toFixed(2) : 0, input ? 0.9 : 0, true);
   };
-  const talk = (text, bad = false) => { say.textContent = text; ctx.el.classList.toggle("bad", bad); };
+  const talk = (text, bad = false) => { $("span", say).textContent = text; say.classList.toggle("rau", bad); };
   const refuse = (text, i) => {
     talk(text, true);
     inputs.forEach((x, k) => x.setAttribute("aria-invalid", k === i));
     if (i != null) { inputs[i].focus(); inputs[i].select(); shake(inputs[i].parentNode); }
-    const svg = $(".guy", hero);
-    mood(svg, "worry");
-    svg.style.transformOrigin = "50% 100%";
-    if (!calm) svg.animate([0, -11, 10, -9, 7, -3, 0].map((r) => ({ transform: `translateX(${r}%) rotate(${r / 2}deg)` })), { duration: 620, easing: "ease-in-out" });
+    face(g, "worry");
   };
-  swap(hero, char);
-  follow(ctx, hero);
-  ctx.on("click", ".hero", () => greet(ctx, hero, char, "happy"));
-  ctx.on("click", "[data-step]", (b) => {
-    const d = Number(b.dataset.step);
-    swap(hero, char = (char + d + MAX_PLAYERS) % MAX_PLAYERS, d);
-  });
-  ctx.on("focusin", ".field input", (i) => { if (!ctx.el.classList.contains("bad")) talk(fields[inputs.indexOf(i)].hint); face(); });
-  ctx.on("focusout", ".field input", () => ctx.after(0, () => { if (!busy && !ctx.el.classList.contains("bad")) face(); }));
-  ctx.on("input", ".field input", (i) => {
+  ctx.on("focusin", ".camp input", (i) => { if (!say.classList.contains("rau")) talk(fields[inputs.indexOf(i)].hint); look(); });
+  ctx.on("focusout", ".camp input", () => ctx.after(60, () => { if (!busy && !say.classList.contains("rau")) look(); }));
+  ctx.on("input", ".camp input", (i) => {
     inputs.forEach((x) => x.removeAttribute("aria-invalid"));
     talk(fields[inputs.indexOf(i)].hint);
-    face();
+    look();
   });
   // Fără asta, atingerea butonului ar închide tastatura înainte să se vadă parola.
   ctx.on("pointerdown", ".peep", (_, e) => e.preventDefault());
   ctx.on("click", ".peep", (b) => {
-    const input = b.previousElementSibling, open = input.type === "password";
-    input.type = open ? "text" : "password";
-    b.textContent = open ? "Ascunde" : "Arată";
-    b.setAttribute("aria-pressed", open);
-    face();
+    const input = b.previousElementSibling, shown = input.type === "password";
+    input.type = shown ? "text" : "password";
+    b.textContent = shown ? "Ascunde" : "Arată";
+    b.setAttribute("aria-pressed", shown);
+    look();
   });
   ctx.on("submit", "form", async (_, e) => {
     e.preventDefault();
@@ -460,154 +386,77 @@ function gate(ctx, { title, back, side = "", char, pick, hello, fields, go, blam
     }
     busy = button.disabled = true;
     try {
-      await submit(values, char);
+      await submit(values);
       if (screen().el !== ctx.el) return;
       document.activeElement?.blur?.();
-      cheer();
+      talk(cheer());
+      hop(g);
+      face(g, "win");
+      ctx.after(calm ? 900 : 620, next);
     } catch (e) {
+      busy = button.disabled = false;
       if (screen().el === ctx.el) refuse(e.message, blame[e.status]);
       else note(e.message);
-    } finally {
-      busy = button.disabled = false;
     }
   });
-}
-/** Reușita ocupă tot ecranul o clipă, ca verdictul de la vot. */
-function welcome(ctx, title) {
-  const box = html(`<div class="verdict won" role="status"><h1>${title}</h1><div class="jury"><div>${guy(user.char, "win")}<span>${esc(user.name)}</span></div></div></div>`);
-  ctx.el.replaceChildren(box);
-  fitText($("h1", box), Math.round(clamp(ctx.el.clientWidth * 0.19, 44, 78)), 30, () => ctx.el.clientWidth - 32);
-  if (!calm) {
-    shake(box, true);
-    const svg = $(".guy", box);
-    svg.style.transformOrigin = "50% 100%";
-    svg.animate(GESTURES[5].frames, { duration: 1000, delay: 200, easing: "ease-in-out" });
-  }
-  ctx.after(1500, () => (intent ? begin(intent) : show("home")));
-}
-const shortPassword = (v) => (v.length < PASSWORD.min ? `Parola are cel puțin ${PASSWORD.min} caractere.` : "");
-
-const OPTION = {
-  rounds: { name: "Runde", big: (v) => v || "∞", text: (v) => (v ? `${v} runde` : "runde nelimitate") },
-  seconds: { name: "Secunde pe rundă", big: (v) => v || "∞", text: (v) => (v ? `${v} de secunde` : "fără limită de timp") },
-  grace: { name: "Secunde după STOP", big: (v) => v, text: (v) => (v ? `${v} secunde după STOP` : "fără timp după STOP") },
-  difficulty: { name: "Litere", big: (v) => (v === "normal" ? "Normal" : "Dificil"), text: (v) => (v === "normal" ? "litere normale" : "și litere dificile") },
-};
-
-const VERDICT = {
-  valid: (c) => (c.name && c.name.toLowerCase() !== c.value.trim().toLowerCase() ? `Corect: ${c.name}` : "Corect"),
-  corrected: (c) => `Corectat: ${c.name}`,
-  unknown: () => "Nu e în dicționar",
-  invalid: () => `Nu se potrivește la ${state.results.letter}`,
-  empty: () => "Fără răspuns",
-};
-const verdict = (c) => (c.voted === false ? "Respins prin vot" : c.voted || c.agreed ? "Acceptat prin vot" : VERDICT[c.status](c));
-const WHY = { 20: "singurul corect", 10: "diferit de ceilalți", 5: "la fel cu altcineva" };
-const written = (c) => c.value.trim();
-/** Forma pe care o judecă dicționarul: cea corectată, dacă a fost corectată. */
-const judged = (c) => (c.status === "corrected" ? c.name : written(c));
-/** Contestația care hotărăște celula: una despre „Alba Iullia” nu privește și „Alba Iulia”. */
-const contestOf = (cat, c) => canContest(c) && state.contests.find((x) => x.cat === cat && x.id === c.id);
-/** Ce se poate face cu un răspuns prezentat: cel din dicționar se raportează, corectura și cel necunoscut se pun la vot. */
-function actionOn(cat, of, c) {
-  if (inDictionary(c)) return `<button class="flag" data-cat="${cat}" data-of="${of}">Raportează răspunsul</button>`;
-  const contest = contestOf(cat, c);
-  if (contest) return `<i>${contest.result ? `${contest.result.yes} la ${contest.result.no}` : "La rând"}</i>`;
-  if (!canContest(c) || !state.results.players.some((p) => p.id === me)) return "";
-  return `<button class="contest" data-cat="${cat}" data-id="${esc(c.id)}">${c.points ? "Contestă" : "La vot"}</button>`;
-}
-/** Un rând de atins și ce iese de sub el. */
-const drawer = (label, text, side) => `<button class="pick" aria-expanded="false" aria-label="${esc(label)}"></button><div class="more"><span>${esc(text)}</span>${side}</div>`;
-const confirmed = (c) => `Confirmat de dicționar${c.name.toLowerCase() === written(c).toLowerCase() ? "" : `: ${c.name}`}`;
-/** Atingerea unui rând îi arată detaliile și le ascunde pe ale celorlalte. */
-function toggleRow(li, e) {
-  if (e.target.closest(".more button")) return;
-  for (const x of li.parentElement.children) {
-    const on = x === li && !x.classList.contains("on");
-    x.classList.toggle("on", on);
-    $(".pick", x)?.setAttribute("aria-expanded", on);
-  }
 }
 
 // ---------- ecrane ----------
 
-const screens = {
-  ...social.screens,
-  ...statsScreens({ api, show, user: () => user, top, greet, pager, play: () => begin({ create: true }) }),
+const LOOKS = [[6, 15, 9.6], [7, 32.5, 10.4], [3, 50, 9.8], [9, 67.5, 10.4], [4, 85, 9.6], [5, 11, 0], [8, 30.5, -0.6], [2, 50, 0], [0, 69.5, -0.4], [1, 88.5, 0]]; // personaj, stânga, înălțime
+const buddy = (c, o) => `<button class="atinge" type="button" data-tap aria-label="Salută personajul">${guy3d(c, "happy", { size: "big", ...o })}</button>`;
+/** Personajul mare schimbat pe loc; cel nou intră din partea din care a fost ales. */
+function swap(scene, char, from) {
+  const next = html(guy3d(char, "happy", { size: "big" }));
+  $(".g", scene).replaceWith(next);
+  scene.style.cssText = fieldOf(char);
+  if (from && !calm) $(".corp", next).animate([{ transform: `translateX(${from * 22}%) scale(.94)`, opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "cubic-bezier(.2,.9,.3,1)" });
+}
 
-  home(ctx) {
-    const crowd = [5, 7, 3, 8, 6, 1, 4, 9, 0, 2];
-    ctx.el.innerHTML = `<button class="about" type="button">Despre joc</button><button class="tag"></button>${logo()}<div class="belt" aria-hidden="true"><div>${[0, 1].map(() => CATEGORIES.map((c) => `<span>${ICON[c.id]}${c.label}</span>`).join("")).join("")}</div></div>
-      <div class="crowd" aria-hidden="true">${crowd.map((c, i) => `<button tabindex="-1" data-c="${c}" style="--i:${i}">${guy(c, i % 3 ? "happy" : "calm")}</button>`).join("")}</div><div class="bar split"><button class="new">Creează cameră</button><button data-view="join">Intră</button></div>`;
-    const tag = ctx.$(".tag");
-    const paint = () => {
-      const { name, char } = myself();
-      tag.innerHTML = `${guy(char ?? 6, "happy")}<span>${name ? `<b>${esc(name)}</b>` : ""}${user ? `<small class="${social.summary() ? "news" : ""}">${social.summary() || "Profilul tău"}</small>` : "<small class=\"in\">Intră în cont</small>"}</span>`;
-      tag.style.setProperty("--t", TINT[char ?? 6]);
-    };
-    paint();
-    ctx.on("click", ".tag", async () => { intent = null; await loaded; show(user ? "profile" : "login"); });
-    ctx.on("click", ".new", () => begin({ create: true }));
-    const mates = ctx.$$(".crowd button"), rest = (b) => (mates.indexOf(b) % 3 ? "happy" : "calm");
-    const free = (b) => { const svg = $(".guy", b); svg.style.removeProperty("--lx"); svg.style.removeProperty("--ly"); };
-    ctx.on("click", ".crowd button", (b) => {
-      greet(ctx, b, Number(b.dataset.c), rest(b));
-      // Ceilalți se uită la cel atins, iar vecinii tresar.
-      const a = b.getBoundingClientRect();
-      for (const m of mates) {
-        if (m === b) continue;
-        const r = m.getBoundingClientRect(), dx = a.left - r.left, dy = a.top - r.top, d = Math.hypot(dx, dy) || 1;
-        glance($(".guy", m), dx / d, dy / d);
-        clearTimeout(m.free);
-        m.free = ctx.after(1100, () => free(m));
-        if (d < a.width * 1.25 && !calm) $(".guy", m).animate([{ transform: "none" }, { transform: `translateX(${-7 * Math.sign(dx)}%) rotate(${-5 * Math.sign(dx)}deg)` }, { transform: "none" }], { duration: 420, delay: 90, easing: "ease-out" });
-      }
-    });
-    // Din când în când, un singur personaj face ceva mic: privește în altă parte, clipește fericit sau saltă.
-    const idle = () => ctx.after(1500 + Math.random() * 1700, () => {
-      const b = mates[Math.floor(Math.random() * mates.length)], svg = $(".guy", b), what = Math.floor(Math.random() * 3);
-      if (what === 0) { glance(svg, Math.random() < 0.5 ? -1 : 1, Math.random() - 0.5); clearTimeout(b.free); b.free = ctx.after(1000, () => free(b)); }
-      else if (what === 1) { mood(svg, "win"); clearTimeout(b.calmDown); b.calmDown = ctx.after(900, () => mood(svg, rest(b))); }
-      else svg.animate([{ transform: "none" }, { transform: "scale(1.04,.95)" }, { transform: "translateY(-9%)" }, { transform: "none" }], { duration: 520, easing: "ease-in-out" });
-      idle();
-    });
-    if (!calm) idle();
-    const look = (e) => {
-      const a = app.getBoundingClientRect();
-      ctx.el.style.setProperty("--lx", `${clamp(((e.clientX - a.left) / a.width - 0.5) * 9, -4, 4)}px`);
-      ctx.el.style.setProperty("--ly", `${clamp(((e.clientY - a.top) / a.height - 0.5) * 9, -4, 4)}px`);
-    };
-    ctx.el.addEventListener("pointermove", look);
-    ctx.el.addEventListener("pointerdown", look);
-    return paint;
+const own = {
+  ...social.screens,
+
+  /** Prima deschidere: gașca iese din întuneric, apoi se alege cum se intră. O atingere sare peste introducere. */
+  welcome(ctx) {
+    ctx.el.classList.add("bv");
+    ctx.el.innerHTML = `<div class="cer"></div><div class="cer2"></div><div class="sigla">${bigLogo()}</div><div class="gasca" aria-hidden="true">${LOOKS.map(([c, x, y]) => guy3d(c, "happy", { style: `left:${x}%;translate:-50% 0;bottom:calc(${y}cqh + ${(x - 50) * 0.0524}cqw - 1.2cqh)`, look: [((50 - x) / 90).toFixed(2), 0] })).join("")}</div>
+      <div class="jos"><button class="lespede" data-view="login"><span>Intră în cont</span>${ICON.next}</button><button class="lespede" style="--c:#fff" data-view="signup"><span>Creează cont</span>${ICON.plus}</button><button class="leg guest">Joacă fără cont</button></div>`;
+    if (calm || introduced) return;
+    introduced = true;
+    const all = ctx.$$(".g");
+    ctx.$$(".ey").forEach((e, i) => e.style.setProperty("--i", i % 9));
+    ctx.el.classList.add("intro");
+    const look = (x, y) => all.forEach((g) => glance(g, x, y));
+    const steps = [ctx.after(330, () => look(0.9, 0)), ctx.after(640, () => look(-0.6, -0.5)), ctx.after(1150, () => all.forEach((g, i) => ctx.after(i * 28, () => { glance(g, ...g.dataset.look.split(",")); tap(g); }))), ctx.after(2000, () => end())];
+    const end = () => { steps.forEach(clearTimeout); ctx.el.classList.remove("intro"); ctx.el.removeEventListener("pointerdown", end, true); };
+    ctx.el.addEventListener("pointerdown", end, true);
   },
 
   login(ctx) {
     gate(ctx, {
-      title: "Intră în cont", back: intent ? "name" : "home", side: '<button class="chip" data-view="signup">Cont nou</button>',
-      char: look.char ?? 6, hello: "Cine bate la ușă?", go: "Intră", blame: { 401: 1 },
+      title: "Intră în cont", back: intent ? "name" : landing(), other: ["signup", "Nu am cont"], color: "#c6ff1a",
+      char: face0(), hello: "Bine ai revenit.", go: "Intră", blame: { 401: 1 },
       fields: [
         { id: "username", label: "Username", auto: "username", hint: "Username-ul, nu numele din joc.", empty: "Scrie username-ul." },
         { id: "password", label: "Parola", secret: true, auto: "current-password", hint: "Nu mă uit.", empty: "Scrie și parola." },
       ],
       submit: ([username, password]) => api("POST", "/login", { username, password }),
-      cheer: () => welcome(ctx, "Salut!"),
+      cheer: () => `Salut, ${user.name}!`, next: () => (intent ? begin(intent) : show("home")),
     });
-    ctx.$(".fields").after(html('<button class="guest" type="button" data-view="name">Joc fără cont</button>'));
   },
 
   signup(ctx) {
     gate(ctx, {
-      title: "Cont nou", back: intent ? "name" : "home", side: '<button class="chip" data-view="login">Am cont</button>',
-      char: look.char ?? Math.floor(Math.random() * MAX_PLAYERS), pick: true, hello: "Alege-ți personajul.", go: "Creează contul", blame: { 409: 0 },
+      title: "Cont nou", back: intent ? "name" : landing(), other: ["login", "Am deja cont"], color: "#7a4dff",
+      char: look.char ?? 0, hello: "Username și parolă, atât.", go: "Creează contul", blame: { 409: 0 },
       fields: [
         { id: "username", label: "Username", auto: "username", hint: "Cu el intri în cont. Numele din joc îl schimbi oricând.", empty: "Alege un username.",
           check: (v) => (USERNAME.test(v) ? "" : "3–20 de caractere: litere fără diacritice, cifre, punct, cratimă sau _.") },
         { id: "password", label: "Parola", secret: true, auto: "new-password", hint: `Minim ${PASSWORD.min} caractere. Nu cerem email, deci ține-o minte.`, empty: "Alege o parolă.",
           check: (v, [username]) => shortPassword(v) || (v.toLowerCase() === username.toLowerCase() ? "Parola nu poate fi la fel ca username-ul." : "") },
       ],
-      submit: ([username, password], char) => api("POST", "/signup", { username, password, char, name: myName }),
-      cheer: () => welcome(ctx, "Bun venit!"),
+      submit: ([username, password]) => api("POST", "/signup", { username, password, char: look.char ?? Math.floor(Math.random() * CHARACTERS), name: myName }),
+      cheer: () => "Gata. Acum alege cine ești.", next: () => { fresh = true; show("name"); },
     });
   },
 
@@ -619,65 +468,89 @@ const screens = {
         { id: "next", label: "Parola nouă", secret: true, auto: "new-password", hint: `Minim ${PASSWORD.min} caractere.`, empty: "Scrie parola nouă.", check: shortPassword },
       ],
       submit: ([current, next]) => api("POST", "/password", { current, next }),
-      cheer: () => { show("settings"); note("Parola e schimbată. Celelalte dispozitive au ieșit din cont."); },
+      cheer: () => "Parola e schimbată.", next: () => { show("settings"); note("Celelalte dispozitive au ieșit din cont."); },
     });
   },
 
-  profile(ctx) {
-    forget();
-    const { name, username, char, createdAt } = user, day = new Date(createdAt).toLocaleDateString("ro", { day: "numeric", month: "long", year: "numeric" });
-    ctx.el.innerHTML = `${top("Profilul tău", 'data-view="home"', `<button class="gear" data-view="settings" aria-label="Setări">${ICON.gear}</button>`)}<div class="card" style="--t:${TINT[char]}"><h2>${esc(name)}</h2><button class="hero" type="button" aria-label="Salută personajul"></button><p><b>@${esc(username)}</b><span>din ${day}</span></p></div>
-      <button class="gang" data-view="friends"></button><div class="bar split"><button data-view="stats">Statistici</button><button class="edit">Editează</button></div>`;
-    fitText(ctx.$("h2"), Math.round(clamp(ctx.el.clientWidth * 0.16, 40, 64)), 26, () => ctx.$("h2").clientWidth);
-    const hero = ctx.$(".hero");
-    swap(hero, char);
-    follow(ctx, hero);
-    ctx.on("click", ".hero", () => greet(ctx, hero, char, "happy"));
-    const gang = ctx.$(".gang");
+  home(ctx) {
+    ctx.el.innerHTML = `<div class="acasa"><header class="cap"><button class="eu"></button><span class="sigla">${smallLogo()}</span><button class="ic pals">${ICON.friends}<span class="nr"></span></button><button class="ic" data-view="settings" aria-label="Setări">${ICON.gear}</button></header>
+      <div class="banda clasic" data-band="classic" style="${colorOf("classic")}"><div class="fata"><button class="plat" data-card="classic" aria-label="${GAMES.classic.name}, vezi regulile"></button><span class="gros" aria-hidden="true">${GAMES.classic.name}</span><img class="il" src="/img/scene/classic.webp" alt=""><button class="joaca" data-new="classic">Joacă${ICON.next}</button></div></div>
+      <button class="banda" style="${on("#c6ff1a")}" data-view="arcade"><span class="fata"><span class="txt"><b class="tt mare1">Arcade</b><small>${Object.keys(GAMES).length - 1} jocuri scurte</small></span><img class="dr" src="/img/scene/arcade.webp" alt=""></span></button>
+      <div class="pereche"><button data-view="join" style="${on("#2f6bff")}"><span class="cu tt">Am un cod<span class="casute">${"<i></i>".repeat(6)}</span></span></button><button data-new="" style="${on("#ff5fa8")}"><span class="cu tt">Creează<br>cameră</span><img class="dr" src="/img/scene/camera.webp" alt=""></button></div>
+      <button class="banda ultima daily" style="${on("#ffd21a")}"><span class="fata"><span class="txt"><b class="tt mare2">Provocarea<br>zilei</b>${SOON}</span><img class="dr" src="/img/scene/zilnic.webp" alt=""></span></button></div>`;
+    const eu = ctx.$(".eu"), pals = ctx.$(".pals"), nr = ctx.$(".nr");
     let drawn = null;
-    const paint = () => {
-      const near = social.online().slice(0, 3), str = `<span>Prieteni<small>${social.summary() || "Caută, adaugă, cheamă la joc"}</small></span><i>${near.map((p) => guy(p.char, "happy")).join("")}</i>${ICON.next}`;
-      if (drawn !== str) gang.innerHTML = drawn = str;
+    ctx.on("click", ".eu", async () => { intent = null; await loaded; show(user ? "profile" : "name"); });
+    ctx.on("click", ".pals", async () => { intent = null; await loaded; if (user) return show("friends"); show("login"); note("Prietenii vin odată cu un cont."); });
+    ctx.on("click", ".daily", dailySheet);
+    const update = () => {
+      const c = face0(), n = social.requests();
+      if (drawn !== c) { eu.innerHTML = guy3d(drawn = c); eu.style.cssText = fieldOf(c); }
+      eu.setAttribute("aria-label", user ? `Profilul tău, ${user.name}` : "Numele și personajul tău");
+      nr.hidden = !n;
+      nr.textContent = n || "";
+      pals.setAttribute("aria-label", `Prieteni${social.summary() ? `, ${social.summary()}` : ""}`);
     };
-    ctx.on("click", ".edit", () => { intent = null; show("name"); });
-    paint();
-    return paint;
+    update();
+    return update;
+  },
+
+  arcade(ctx) {
+    ctx.el.innerHTML = `${head("Arcade", 'data-view="home"')}<div class="curge lista">${Object.keys(GAMES).filter((m) => m !== "classic").map((m, i) => band(m, { cls: i % 2 ? "st" : "", lazy: i > 6 })).join("")}</div>`;
+    const list = ctx.$(".lista");
+    list.scrollTop = scrolled;
+    list.addEventListener("scroll", () => { scrolled = list.scrollTop; }, { passive: true });
+  },
+
+  /** Prezentarea unui joc. */
+  card(ctx) {
+    const mode = card, g = GAMES[mode];
+    ctx.el.classList.add("joc", "intra-jos");
+    ctx.el.innerHTML = `<div class="coperta" style="${colorOf(mode)}"><button class="inapoi" data-view="${mode === "classic" ? "home" : "arcade"}" aria-label="Înapoi">${ICON.back}</button><h1 class="gros">${g.name.replaceAll(" ", "<br>")}</h1>${sceneOf(mode)}</div>
+      <div class="curge"><div class="fisa" style="--k:${accentOf(mode)}">${playable(mode) ? "" : `<p class="stare3">${SOON}</p>`}<p>${g.long}</p><div class="cifre"><div><b class="tt">${playersOf(g)}</b><span>jucători</span></div><div><b class="tt">${g.minutes} min</b><span>o partidă</span></div></div><ul class="reguli">${g.rules.map((x) => `<li>${x}</li>`).join("")}</ul></div></div>
+      <div class="bara">${playable(mode) ? `<button data-new="${mode}">${label("Creează cameră", "next")}</button>` : '<button disabled>Încă lucrăm la el</button>'}</div>`;
+    ctx.$$(".fisa>*").forEach((e, i) => e.style.setProperty("--i", i));
+    const title = ctx.$(".gros"), room = ctx.el.clientWidth - 62, two = g.name.includes(" ");
+    let px = Math.min(two ? 46 : 80, ctx.el.clientHeight * 0.1);
+    do title.style.fontSize = `${px}px`; while (title.offsetWidth > room && --px > 20);
+    ctx.$(".coperta img").style.height = `calc(100% - ${title.offsetHeight + 58}px - var(--sa) - var(--d)*.5)`;
   },
 
   /** Numele și personajul: ale invitatului, înainte de cameră, sau ale contului. Din lobby, doar personajul, cu cele ocupate marcate. */
   name(ctx) {
-    const live = Boolean(state), account = !live && user, next = live ? "Gata" : intent?.code ? `Intră în ${esc(intent.code)}` : intent?.create ? "Continuă" : "Salvează";
-    let char = live ? self().char : myself().char ?? Math.floor(Math.random() * MAX_PLAYERS);
-    ctx.el.innerHTML = `${top(live ? (user ? "În camera asta" : "Personajul tău") : account ? "Editează profilul" : "Jucătorul tău", live ? 'class="done" type="button"' : `data-view="${account ? "profile" : "home"}"`, live || account ? "" : '<button class="chip" data-view="login">Cont</button>')}<form>${live ? "" : `<label class="sr" for="name">Numele pe care îl văd ceilalți</label><input id="name" maxlength="${MAX_NAME}" value="${esc(myself().name)}" placeholder="Numele tău" autocomplete="nickname" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" />`}<button class="hero" type="button" aria-label="Salută personajul"></button><div class="cast" role="radiogroup" aria-label="Personajul tău">${TINT.map((tint, c) => `<button type="button" role="radio" data-c="${c}" style="--t:${tint}" aria-label="Personajul ${c + 1}">${guy(c, "happy")}<small>luat</small></button>`).join("")}</div><div class="bar"><button>${next}</button></div></form>`;
-    const input = ctx.$("input"), button = ctx.$(".bar button"), hero = ctx.$(".hero"), cast = ctx.$$(".cast button");
-    let drawn = -1;
+    const live = Boolean(state), account = !live && user, chosen = fresh, next = live || account ? "Gata" : intent?.code ? `Intră în ${esc(intent.code)}` : intent?.create ? "Continuă" : "Salvează";
+    fresh = false;
+    let char = live ? self().char : myself().char ?? Math.floor(Math.random() * CHARACTERS), drawn = char;
+    ctx.el.innerHTML = `<form class="tot"><div class="scena" style="${fieldOf(char)}">${head(live || chosen ? "Alege personajul" : account ? "Editează profilul" : "Cine joacă?", live ? 'type="button" data-done' : `type="button" data-view="${account && !chosen ? "profile" : "home"}"`, live || account ? "" : '<button type="button" class="cip" data-view="login">Am cont</button>')}<button type="button" class="sageata st0" data-step="-1" aria-label="Personajul dinainte">${ICON.back}</button>${buddy(char)}<button type="button" class="sageata dr0" data-step="1" aria-label="Personajul următor">${ICON.next}</button></div>
+      ${live ? "" : `<label class="nume-j pe-alb"><span>Nume</span><input id="name" maxlength="${MAX_NAME}" value="${esc(myself().name)}" placeholder="cum te strigă" autocomplete="nickname" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" /></label>`}
+      <div class="alege" role="radiogroup" aria-label="Personajul tău">${Array.from({ length: CHARACTERS }, (_, c) => `<button type="button" role="radio" data-c="${c}" aria-label="Personajul ${c + 1}">${guy3d(c)}</button>`).join("")}</div><div class="bara"><button>${label(next, "check")}</button></div></form>`;
+    const input = ctx.$("#name"), button = ctx.$(".bara button"), scene = ctx.$(".scena"), cast = ctx.$$(".alege button");
+    const taken = (c) => live && state.players.some((p) => p.id !== me && p.char === c);
     const check = () => { button.disabled = Boolean(input) && !input.value.trim(); };
-    const paint = () => {
+    const paint = (from) => {
       if (live) char = self()?.char ?? char;
-      cast.forEach((b, c) => {
-        b.setAttribute("aria-checked", c === char);
-        b.disabled = live && state.players.some((p) => p.id !== me && p.char === c);
-      });
+      cast.forEach((b, c) => { b.setAttribute("aria-checked", c === char); b.disabled = taken(c); });
       if (drawn === char) return;
-      swap(hero, char, drawn >= 0 && Math.sign(char - drawn));
+      swap(scene, char, from || Math.sign(char - drawn));
       drawn = char;
     };
-    ctx.on("click", ".hero", () => greet(ctx, hero, char, "happy"));
-    ctx.on("click", ".cast button", (b) => {
-      const c = Number(b.dataset.c);
-      if (c === char) return greet(ctx, hero, char, "happy");
+    const pick = (c, from) => {
+      if (c === char) return tap($(".g", scene));
       // Cu cont, alegerea din cameră e temporară; personajul preferat se schimbă doar din profil.
       if (!user) setLook({ char: c });
       if (live) return send("look", { look: { char: c } });
       char = c;
-      paint();
-      mood($(".guy", hero), "win");
-      ctx.after(700, () => mood($(".guy", hero), "happy"));
-    });
-    follow(ctx, hero); // și, cât scrii, se uită la nume
+      paint(from);
+    };
+    const step = (d) => { let c = char; do c = (c + d + CHARACTERS) % CHARACTERS; while (taken(c)); pick(c, d); };
+    ctx.on("click", ".alege button", (b) => pick(Number(b.dataset.c)));
+    ctx.on("click", "[data-step]", (b) => step(Number(b.dataset.step)));
+    let x0 = null;
+    scene.addEventListener("pointerdown", (e) => { x0 = e.clientX; });
+    scene.addEventListener("pointerup", (e) => { const d = x0 - e.clientX; if (x0 != null && Math.abs(d) > 40) step(Math.sign(d)); x0 = null; });
     const done = () => { choosing = false; route(); };
-    ctx.on("click", ".done", done);
-    ctx.on("input", "input", () => { check(); glance(hero, clamp(input.value.length / 8 - 1, -1, 1), -1); });
+    ctx.on("click", "[data-done]", done);
+    ctx.on("input", "#name", () => { check(); glance($(".g", scene), clamp(input.value.length / 8 - 1, -1, 1), 1); });
     check();
     paint();
     ctx.on("submit", "form", async (_, e) => {
@@ -689,133 +562,129 @@ const screens = {
         button.disabled = true;
         try {
           await api("PATCH", "", { name, char });
+          if (chosen) return intent ? begin(intent) : show("home");
           show("profile");
           note("Profil salvat.");
         } catch (e) { note(e.message); check(); }
         return;
       }
       myName = store("tomapan_name", name);
+      remember();
       setLook({ char });
       if (intent) begin(intent); else show("home");
     });
-    return paint;
+    return () => paint();
   },
 
   join(ctx) {
-    ctx.el.innerHTML = `${top("Intră în joc", 'data-view="home"')}<form><label for="code">Codul de pe ecranul gazdei</label><div class="cells">${"<i></i>".repeat(6)}<input id="code" maxlength="6" value="${esc(intent?.code)}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" /></div><div class="bar"><button disabled>Intră</button></div></form>`;
-    const input = ctx.$("input");
-    const ok = () => /^[A-HJ-NP-Z2-9]{6}$/.test(input.value);
+    ctx.el.innerHTML = `<form class="tot"><div class="scena" style="${on("#2f6bff")}">${head("Am un cod", 'type="button" data-view="home"')}${buddy(5, { look: [0, 1] })}</div><p class="zi" role="status"><span></span></p>
+      <div class="cod-c"><div class="cells" aria-hidden="true">${"<i></i>".repeat(6)}</div><input id="code" aria-label="Codul camerei, șase caractere" maxlength="6" value="${esc(intent?.code)}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" /></div><p class="cod-p">Îl găsești sus, în camera prietenului tău.</p><div class="bara"><button disabled>${label("Intră", "next")}</button></div></form>`;
+    const input = ctx.$("input"), cells = ctx.$$(".cells i"), g = ctx.$(".g"), say = ctx.$(".zi span");
+    let before = -1;
     const draw = () => {
       input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-      ctx.$$(".cells i").forEach((c, i) => { c.textContent = input.value[i] ?? ""; c.className = input.value[i] ? "full" : i === input.value.length ? "at" : ""; });
-      ctx.$(".bar button").disabled = input.value.length < 6;
+      const n = input.value.length;
+      cells.forEach((c, i) => { const ch = input.value[i] ?? ""; if (c.textContent !== ch) c.textContent = ch; c.className = `${ch ? "plin" : ""} ${i === Math.min(5, n) ? "acum" : ""}`; });
+      glance(g, (n / 3 - 0.9).toFixed(2), 1, true);
+      ctx.$(".bara button").disabled = n < 6;
+      ctx.$(".zi").classList.remove("rau");
+      say.textContent = n < 6 ? "Șase caractere, de la gazdă." : "Gata, intrăm?";
+      if (n === 6 && before < 6 && before >= 0) tap(g);
+      before = n;
     };
     ctx.on("input", "input", draw);
     draw();
     ctx.on("submit", "form", (_, e) => {
       e.preventDefault();
-      if (!ok()) return note("Codul are 6 caractere, fără I, O, 0 și 1.");
+      if (!/^[A-HJ-NP-Z2-9]{6}$/.test(input.value)) {
+        say.textContent = "Codul nu are I, O, 0 și 1. Mai uită-te o dată.";
+        ctx.$(".zi").classList.add("rau");
+        return face(g, "worry", 1600);
+      }
       input.blur();
       begin({ code: input.value });
     });
-    input.focus({ preventScroll: true });
+    ctx.after(calm ? 0 : 300, () => input.focus({ preventScroll: true }));
   },
 
   wait(ctx) {
-    ctx.el.innerHTML = `${guy(6, "calm")}<h1>Mă conectez la cameră</h1><button class="chip">Renunță</button>`;
-    ctx.on("click", ".chip", exitRoom);
+    ctx.el.innerHTML = `<div class="gol3">${guy3d(face0(), "calm", { size: "mid" })}<h1 class="tt">Mă conectez</h1><p role="status">Camera se deschide imediat.</p><button class="leg stop3">Renunță</button></div>`;
+    ctx.on("click", ".stop3", exitRoom);
+    const wave = () => { react(ctx.$(".g"), 0, 1500); ctx.after(3200, wave); };
+    if (!calm) ctx.after(300, wave);
   },
 
   offline(ctx) {
-    ctx.el.innerHTML = `<button class="chip" type="button">Renunță</button><div><h1>Fără semnal</h1><p role="status">TOMAPAN se joacă pe internet, cu ceilalți.<br>Când revine conexiunea, continui singur.</p></div><button class="hero" type="button" aria-label="Trezește personajul">${guy(6, "sleep")}</button><div class="bar"><button>Reconectează-te</button></div>`;
-    const button = ctx.$(".bar button");
+    ctx.el.innerHTML = `<button class="cip" type="button">Renunță</button><div class="gol3"><button class="atinge" type="button" aria-label="Trezește personajul">${guy3d(6, "sleep", { size: "mid" })}</button><h1 class="tt">Fără semnal</h1><p role="status">TOMAPAN se joacă pe internet, cu ceilalți.<br>Când revine conexiunea, continui singur.</p></div><div class="bara"><button>${label("Reconectează-te")}</button></div>`;
+    const button = ctx.$(".bara button"), g = ctx.$(".g");
     const retry = async () => { await probe(); if (screen().el === ctx.el) route(); };
     const again = () => ctx.after(5000, async () => { await retry(); again(); });
     again();
-    ctx.on("click", ".hero", (b) => greet(ctx, b, 6, "sleep"));
-    ctx.on("click", ".chip", exitRoom);
-    ctx.on("click", ".bar button", async () => {
+    ctx.on("click", ".atinge", () => { hop(g); face(g, "shout", 900); });
+    ctx.on("click", ".cip", exitRoom);
+    ctx.on("click", ".bara button", async () => {
       button.disabled = true;
-      button.textContent = "Caut semnal…";
+      button.innerHTML = label("Caut semnal…");
       await retry();
       if (!offline) return;
       button.disabled = false;
-      button.textContent = "Reconectează-te";
-      shake(ctx.$(".hero"));
+      button.innerHTML = label("Reconectează-te");
+      face(g, "worry", 1200);
     });
-    const paint = () => { ctx.$(".chip").hidden = !net; };
+    const paint = () => { ctx.$(".cip").hidden = !net; };
     paint();
     return paint;
   },
 
-  /** Aceleași benzi înainte de a deschide camera și, pentru gazdă, din lobby. */
+  /** Camera nouă se poate deschide și fără joc: gazda îl alege din lobby. */
   create(ctx) {
-    const live = Boolean(state);
-    const value = (k) => (live ? state.settings : rules)[k];
-    ctx.el.innerHTML = `${top("Regulile", live ? 'class="done"' : 'data-view="home"')}<div class="bands">${Object.entries(OPTION).map(([k, { name }]) => `<div class="band" data-k="${k}" role="group" aria-label="${name}"><button data-d="-1" aria-label="Mai puțin">${ICON.back}</button><div><span>${name}</span><strong aria-live="polite"></strong><i>${SETTINGS[k].options.map(() => "<b></b>").join("")}</i></div><button data-d="1" aria-label="Mai mult">${ICON.next}</button></div>`).join("")}</div><div class="bar"><button class="ok">${live ? "Gata" : "Deschide camera"}</button></div>`;
-    const paint = () => {
-      for (const [k, { big }] of Object.entries(OPTION)) {
-        const band = ctx.$(`[data-k=${k}]`), { options } = SETTINGS[k], at = options.indexOf(value(k));
-        $("strong", band).textContent = big(value(k));
-        band.querySelectorAll("i b").forEach((x, i) => x.classList.toggle("on", i === at));
-        $("[data-d='-1']", band).disabled = !at;
-        $("[data-d='1']", band).disabled = at === options.length - 1;
-      }
+    ctx.el.innerHTML = `<div class="scena" style="${on("#ff5fa8")}">${head("Cameră nouă", 'data-view="home"')}<img class="usa" src="/img/scene/camera.webp" alt="">${buddy(face0(), { crown: true, look: [0.8, 0], style: "left:27%;--w:min(64cqw,88cqh);bottom:calc(var(--d)*.72 - var(--w)*.075)" })}</div><div class="slot"></div><div class="curge scurt"><div class="setari"></div></div><div class="bara"><button class="ok">${label("Deschide camera", "next")}</button></div>`;
+    const update = () => {
+      ctx.$(".slot").innerHTML = slot(pick);
+      ctx.$(".setari").innerHTML = pick ? options(pick, rules) : "<p>Poți deschide camera fără joc. Vă adunați, apoi alegeți împreună.</p>";
       ctx.$(".ok").disabled = creating;
     };
-    ctx.on("click", "[data-d]", (b) => {
-      const band = b.closest(".band"), k = band.dataset.k, { options } = SETTINGS[k];
-      const v = options[clamp(options.indexOf(value(k)) + Number(b.dataset.d), 0, options.length - 1)];
-      if (live) { state.settings[k] = v; send("settings", { settings: { [k]: v } }); } else rules[k] = v;
-      paint();
-      $("strong", band).style.setProperty("--d", b.dataset.d);
-      replay($("strong", band), "slam");
-    });
-    ctx.on("click", ".done", () => { editing = false; route(); });
-    ctx.on("click", ".ok", () => { if (!live) return openRoom(); editing = false; route(); });
-    paint();
-    return paint;
+    ctx.on("click", "[data-pick]", () => gamesSheet(pick, (mode) => { if (mode !== pick) { pick = mode; rules = defaults(mode); } update(); tap(ctx.$(".scena .g")); }));
+    ctx.on("click", "[data-set]", (b) => { rules[b.dataset.set] = valueOf(b, pick); update(); });
+    ctx.on("click", ".ok", openRoom);
+    update();
+    return update;
   },
 
   lobby(ctx) {
     const { code } = state;
-    ctx.el.innerHTML = `${top("Camera", 'class="exit"', '<button class="chip">Regulile</button>')}<div class="code"><strong aria-label="Codul camerei ${[...code].join(" ")}">${code.slice(0, 3)}<br>${code.slice(3)}</strong><button class="qr" aria-label="Mărește codul QR"><img src="/api/rooms/${code}/qr.svg" alt="Cod QR cu linkul camerei" /></button></div><div class="invites"><button class="invite">${user ? "Trimite linkul" : "Trimite invitația"}</button>${user ? '<button class="call"></button>' : ""}</div><div class="menu" role="dialog" hidden></div><div class="arena"></div><p class="wait"></p><div class="bar"><button class="go"></button></div>`;
-    const arena = ctx.$(".arena"), mates = new Map(), letters = ctx.$(".code strong");
+    ctx.el.innerHTML = `${head("Camera", 'data-exit', '<button class="cip rules">Regulile</button>')}<div class="codul"><strong aria-label="Codul camerei ${[...code].join(" ")}">${code.slice(0, 3)}<br>${code.slice(3)}</strong><button class="qr3 pe-alb" aria-label="Mărește codul QR"><img src="/api/rooms/${code}/qr.svg" alt="Cod QR cu linkul camerei" /></button></div>
+      <div class="duo"><button class="link">Trimite linkul</button>${user ? '<button class="call"></button>' : ""}</div><div class="slot"></div><div class="podea"></div><p class="nota" role="status"></p><div class="bara"><button class="go"></button></div>`;
+    const floor = ctx.$(".podea"), go = ctx.$(".go"), letters = ctx.$(".codul strong");
     // Un cod cu litere late (W, M) nu are voie să împingă QR-ul în afara ecranului.
-    fitText(letters, Math.round(Math.min(ctx.el.clientHeight * 0.098, ctx.el.clientWidth * 0.174)), 30, () => ctx.el.clientWidth - ctx.$(".qr").offsetWidth);
+    fitText(letters, Math.round(Math.min(48, ctx.el.clientWidth * 0.122)), 26, () => ctx.el.clientWidth - 32 - ctx.$(".qr3").offsetWidth);
     const change = () => { choosing = true; note(""); route(); };
+    const seatOf = (id) => ctx.$(`.loc[data-p="${CSS.escape(id)}"]`), guyOf = (id) => { const b = seatOf(id); return b && $(".g", b); };
 
     // Meniul acoperă doar codul camerei, ca personajele și reacțiile lor să rămână la vedere.
-    const menu = ctx.$(".menu");
-    let target = null, menuDrawn = null;
-    const closeMenu = () => {
-      if (!target) return;
-      mates.get(target)?.classList.remove("picked");
-      menu.hidden = true;
-      target = menuDrawn = null;
-    };
+    let target = null, menu = null, menuDrawn = null, resting = false;
+    const closeMenu = () => { menu?.remove(); target = menu = menuDrawn = null; };
     const drawMenu = () => {
-      const p = state.players.find((x) => x.id === target), b = mates.get(target);
       if (!target) return;
-      if (!p || !b) return closeMenu();
+      const p = state.players.find((x) => x.id === target);
+      if (!p) return closeMenu();
       const mine = p.id === me, known = user && p.user && p.user !== user.id, relation = known && social.relationTo(p.user), { char } = self();
-      const str = `<header><b>${mine ? "Tu" : esc(p.name)}</b>${mine ? `<button data-do="change">Schimbă personajul</button>` : ""}${known ? '<button data-do="person">Profil</button>' : ""}${known && relation === null ? '<button class="go2" data-do="add">Adaugă<span> prieten</span></button>' : known && relation === "incoming" ? '<button class="go2" data-do="accept">Acceptă cererea</button>' : ""}<button class="x" data-do="close" aria-label="Închide">${ICON.close}</button></header>${REACTIONS.map((name, r) => `<button class="mood" data-r="${r}">${pose(char, r)}<small>${name}</small></button>`).join("")}`;
-      if (menuDrawn !== str) menu.innerHTML = menuDrawn = str;
+      const str = `<header class="alb"><b class="tt">${mine ? "Tu" : esc(p.name)}</b>${mine ? '<button class="cip" data-do="change">Schimbă personajul</button>' : ""}${known ? '<button class="cip" data-do="person">Profil</button>' : ""}${known && relation === null ? '<button class="cip l" data-do="add">Adaugă</button>' : known && relation === "incoming" ? '<button class="cip l" data-do="accept">Acceptă</button>' : ""}<button class="x3" data-do="close" aria-label="Închide">${ICON.close}</button></header><ul>${REACTIONS.map((name, r) => `<li><button data-r="${r}">${pose(char, r)}<span>${name}</span></button></li>`).join("")}</ul>`;
+      if (menuDrawn === str) return;
+      menuDrawn = str;
+      if (!menu) { menu = html('<section class="reactii" role="dialog"></section>'); ctx.el.append(menu); }
+      menu.innerHTML = str;
       menu.setAttribute("aria-label", mine ? "Reacțiile tale" : p.name);
-      const a = ctx.el.getBoundingClientRect(), r = b.getBoundingClientRect();
-      menu.style.setProperty("--x", `${r.left + r.width / 2 - a.left}px`);
     };
-    ctx.on("click", ".mate", (b, e) => {
-      if (b.dataset.p === me && e.target.closest("span")) return change();
+    ctx.on("click", ".loc", (b) => {
       const again = target === b.dataset.p;
       closeMenu();
+      tap($(".g", b));
       if (again) return;
       target = b.dataset.p;
-      b.classList.add("picked");
-      menu.hidden = false;
       drawMenu();
     });
-    ctx.el.addEventListener("click", (e) => { if (target && !e.target.closest(".menu,.mate")) closeMenu(); });
+    ctx.el.addEventListener("click", (e) => { if (target && !e.target.closest(".reactii,.loc")) closeMenu(); });
     ctx.el.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
     ctx.on("click", "[data-do]", async (b) => {
       const what = b.dataset.do, p = state.players.find((x) => x.id === target);
@@ -826,517 +695,113 @@ const screens = {
       await social.act(p.user, what);
       b.disabled = false;
     });
-    ctx.on("click", ".mood", (b) => {
-      if (menu.classList.contains("rest")) return;
+    ctx.on("click", "[data-r]", (b) => {
+      if (resting) return;
       if (!net?.send({ t: "react", r: Number(b.dataset.r), to: target })) return note("Nu ești conectat. Încearcă din nou imediat.");
       // Serverul primește cel mult o reacție la 0,9 s; butoanele se odihnesc la fel.
+      resting = true;
       menu.classList.add("rest");
-      ctx.after(950, () => menu.classList.remove("rest"));
+      ctx.after(950, () => { resting = false; menu?.classList.remove("rest"); });
     });
     /** Reacția ajunge la toți deodată, de la server. Cel vizat și cel care reacționează se privesc. */
     ctx.el.react = ({ id, r, to }) => {
-      const b = mates.get(id), other = mates.get(to);
-      if (!b) return;
-      const svg = react(ctx, $(".guy", b), b.char, r, "happy");
+      const g = guyOf(id), other = to && guyOf(to);
+      if (!g) return;
+      react(g, r);
       if (!other) return;
-      const a = b.getBoundingClientRect(), z = other.getBoundingClientRect(), dx = z.left - a.left, dy = z.top - a.top, d = Math.hypot(dx, dy) || 1, face = $(".guy", other);
-      glance(svg, dx / d, dy / d);
-      glance(face, -dx / d, -dy / d);
-      clearTimeout(other.free);
-      other.free = ctx.after(1800, () => glance($(".guy", other), 0, 0));
+      const a = g.getBoundingClientRect(), z = other.getBoundingClientRect(), dx = z.left - a.left, dy = z.top - a.top, d = Math.hypot(dx, dy) || 1;
+      glance(g, dx / d, dy / d);
+      glance(other, -dx / d, -dy / d);
+      ctx.after(1800, () => { for (const x of [g, other]) glance(x, ...x.dataset.look.split(",")); });
     };
-    // Alege numărul de coloane care lasă personajele cât mai mari în spațiul rămas.
-    const fit = () => {
-      const n = mates.size, w = arena.clientWidth - 20, h = arena.clientHeight - 8;
-      let best = 0;
-      for (let cols = 1; cols <= Math.min(n, 5); cols++) best = Math.max(best, Math.min(w / cols - 10, (h - 42 * Math.ceil(n / cols)) / (Math.ceil(n / cols) + 0.17)));
-      arena.style.setProperty("--w", `${Math.floor(clamp(best, 40, 168))}px`);
+
+    // Unu sau două rânduri: așezarea în care personajele ies mai mari, fără locuri mai înguste decât un deget.
+    let known = null, floorDrawn = null;
+    const seats = () => {
+      const w = floor.clientWidth, h = floor.clientHeight, { players } = state, n = players.length;
+      if (!h) return;
+      const [gw, lw, rows, per] = (n <= 2 ? [1] : (w - 20) / n < 44 ? [2] : [1, 2]).map((rows) => {
+        const per = Math.ceil(n / rows), lw = Math.min((w - 20 - (per - 1) * 4) / per, 176);
+        return [Math.min(lw * 1.86, ((h - 8) / rows - 30 - per * lw * 0.039) * 1.2, 290), lw, rows, per];
+      }).sort((a, b) => b[0] - a[0])[0];
+      const key = JSON.stringify([w, h, state.host, players.map((p) => [p.id, p.name, p.char, p.online])]);
+      if (key === floorDrawn) return;
+      floorDrawn = key;
+      const people = players.map((p) => ({
+        name: p.id === me ? "Tu" : p.name, color: p.online ? TINT[p.char] : "#55544b", cls: `${p.id === me ? "eu" : ""} ${p.online ? "" : "offline"} ${known && !known.has(p.id) ? "nou" : ""}`,
+        attr: `data-p="${esc(p.id)}" aria-label="${esc(p.name)}${p.id === state.host ? ", gazda" : ""}${p.online ? "" : ", deconectat"}"`,
+        html: guy3d(p.char, p.online ? "happy" : "sleep", { size: "mid", crown: p.id === state.host, style: `--w:${gw}px` }),
+      }));
+      // O reacție în curs nu se pierde când intră cineva: personajele rămase își păstrează locul în pagină.
+      const busy = new Map($$(".loc", floor).map((b) => [b.dataset.p, $(".g", b)]).filter(([, g]) => g.busy));
+      floor.innerHTML = Array.from({ length: rows }, (_, i) => row(people.slice(i * per, (i + 1) * per), lw, gw)).join("");
+      for (const [id, g] of busy) { const now = guyOf(id); if (now && now.dataset.c === g.dataset.c) { g.style.setProperty("--w", `${gw}px`); now.replaceWith(g); } }
+      if (known) for (const p of players) if (!known.has(p.id)) tap(guyOf(p.id));
+      known = new Set(players.map((p) => p.id));
     };
-    const resized = new ResizeObserver(fit);
-    resized.observe(arena);
+    const resized = new ResizeObserver(seats);
+    resized.observe(floor);
     ctx.cleanup(() => resized.disconnect());
-    ctx.on("click", ".qr", (b) => b.classList.toggle("open"));
-    ctx.on("click", ".invite", invite);
+
+    ctx.on("click", "[data-exit]", () => ask("Ieși din cameră?", "Ies", exitRoom));
+    ctx.on("click", ".qr3", () => openSheet(() => `${sheetHead("Scanează și intri")}<img class="qr-mare" src="/api/rooms/${code}/qr.svg" alt="Cod QR cu linkul camerei"><p class="tt cod-mare">${code}</p>`, "Codul QR al camerei", "foaie alb qr-foaie"));
+    ctx.on("click", ".link", invite);
     ctx.on("click", ".call", social.openCall);
-    ctx.on("click", ".chip", () => { editing = true; route(); });
+    ctx.on("click", ".rules", rulesSheet);
+    ctx.on("click", "[data-pick]", () => (isHost() ? gamesSheet(state.mode, (mode) => { if (mode !== state.mode) send("mode", { mode }); }) : note("Jocul îl alege gazda.")));
     ctx.on("click", ".go", () => send("start"));
+    let slotDrawn = null, goDrawn = null;
     const update = () => {
-      const { players, settings } = state, n = players.length;
-      for (const [id, b] of mates) {
-        const p = players.find((x) => x.id === id);
-        if (p && p.char !== b.char) { $(".guy", b).outerHTML = guy(b.char = p.char, "happy"); continue; }
-        if (p) continue;
-        mates.delete(id);
-        b.disabled = true;
-        if (calm) b.remove();
-        else b.animate([{ transform: "none", opacity: 1 }, { transform: "scale(.6)", opacity: 0 }], { duration: 220, easing: "ease-in" }).onfinish = () => b.remove();
-      }
-      for (const p of players) {
-        let b = mates.get(p.id);
-        if (!b) {
-          b = html(`<button class="mate${p.id === me ? " me" : ""}" data-p="${p.id}">${guy(p.char, "happy")}<span>${p.id === me ? `${ICON.back}Tu${ICON.next}` : ""}</span></button>`);
-          b.char = p.char;
-          arena.append(b);
-          mates.set(p.id, b);
+      const { mode, players, host } = state, g = GAMES[mode], n = players.length, mine = isHost(), min = g?.players[0], max = g?.players[1];
+      const now = slot(mode, { sub: g ? undefined : mine ? "Alegeți împreună" : `Alege gazda, ${players.find((p) => p.id === host)?.name ?? ""}`, extra: mine ? `<span class="schimba">${mode ? "Schimbă" : "Alege"}</span>` : "" });
+      if (slotDrawn !== now) {
+        ctx.$(".slot").innerHTML = now;
+        if (slotDrawn && !calm) {
+          ctx.$(".slot").firstChild.animate([{ clipPath: "polygon(0 var(--d),0 var(--d),0 100%,0 100%)" }, {}], { duration: 260, easing: "cubic-bezier(.2,.9,.3,1)" });
+          $$(".loc .g", floor).forEach((x, i) => ctx.after(i * 45, () => tap(x)));
         }
-        if (p.id !== me) $("span", b).textContent = p.name;
-        b.classList.toggle("off", !p.online);
-        b.setAttribute("aria-label", `${p.id === me ? "Schimbă-ți personajul, " : ""}${p.name}${p.id === state.host ? ", gazda" : ""}${p.online ? "" : ", deconectat"}`);
-        const crown = $(".crown", b);
-        if (p.id !== state.host) crown?.remove();
-        else if (!crown) b.prepend(html(CROWN));
+        slotDrawn = now;
       }
-      fit();
-      const enough = onlineCount() >= MIN_PLAYERS;
-      const line = `<b>${esc(Object.entries(OPTION).map(([k, o]) => o.text(settings[k])).join(", "))}</b>${enough ? `${n} jucători. Atinge un personaj ca să reacționezi.` : "Mai trebuie cel puțin un jucător."}`;
-      if (ctx.line !== line) ctx.$(".wait").innerHTML = ctx.line = line;
-      const call = ctx.$(".call"), near = social.callable().length;
+      seats();
+      ctx.$(".nota").textContent = !g ? "Atinge un personaj ca să reacționezi." : UI[mode].summary(state.settings);
+      const near = social.callable().length, call = ctx.$(".call");
       if (call) call.textContent = near ? `Cheamă prieteni: ${near}` : "Cheamă prieteni";
+      const why = !mine ? "Pornește gazda" : !g ? "Alege un joc ca să începi" : onlineCount() < min ? (n < min ? `${g.name} se joacă de la ${min} jucători` : "Așteptăm să revină ceilalți") : n > max ? `${g.name} se joacă în cel mult ${max}` : "";
+      go.disabled = Boolean(why);
+      if (goDrawn !== why) go.innerHTML = why ? esc(why) : label("Start", "next");
+      goDrawn = why;
       drawMenu();
-      ctx.$(".chip").hidden = !isHost();
-      ctx.$(".go").disabled = !isHost() || !enough;
-      ctx.$(".go").textContent = isHost() ? "Start" : "Pornește gazda";
     };
     update();
     return update;
   },
 
-  draw(ctx) {
-    const pool = [...LETTERS[state.settings.difficulty]].sort(() => Math.random() - 0.5), SKIN = ["lime", "black", "orange", "white"];
-    ctx.el.innerHTML = `<div class="burst" aria-hidden="true"></div><b class="big" aria-live="assertive"></b><p>${roundOf()}</p><div class="peek" aria-hidden="true">${state.players.slice(0, 6).map((p, i) => `<span style="--i:${i}">${guy(p.char)}</span>`).join("")}</div>`;
-    const big = ctx.$(".big");
-    let shown = false;
-    // Tăieturi dure, din ce în ce mai rare: fiecare literă vine cu altă culoare și altă poziție. Litera adevărată vine de la server.
-    const cuts = calm || state.phase !== "starting" ? [] : [0, 70, 140, 210, 290, 370, 460, 560, 670, 800, 950, 1130, 1350, 1620];
-    cuts.forEach((ms, i) => ctx.after(ms, () => {
-      if (shown) return;
-      big.textContent = pool[i % pool.length];
-      ctx.el.dataset.skin = SKIN[i % 4];
-      big.style.transform = `translate(${[0, -14, 16, -8, 12][i % 5]}cqw,${[0, 8, -6, 10, -9][i % 5]}cqh) scale(${[1, 1.35, 0.85, 1.2, 0.95][i % 5]}) rotate(${[0, -8, 6, -4, 9][i % 5]}deg)`;
-    }));
-    ctx.after(cuts.length ? 1980 : 0, () => { if (!shown) { big.textContent = ""; ctx.el.dataset.skin = "black"; } });
-    const update = () => {
-      if (shown || state.phase !== "playing") return;
-      shown = true;
-      big.textContent = state.letter;
-      big.style.transform = "";
-      ctx.el.dataset.skin = "lime";
-      ctx.el.classList.add("done");
-      shake(ctx.el, true);
-      ctx.$$(".guy").forEach((g) => mood(g, "shout"));
-      const { seq } = state;
-      ctx.after(Math.max(0, state.startedAt - serverNow()), () => { drawnSeq = seq; route(); });
+  profile(ctx) {
+    forget();
+    const { id, name, username, char, createdAt } = user, day = new Date(createdAt).toLocaleDateString("ro", { day: "numeric", month: "long", year: "numeric" });
+    ctx.el.classList.add("profil");
+    ctx.el.innerHTML = `<div class="scena" style="${fieldOf(char)}">${head("", 'data-view="home"', `<button class="inapoi" data-view="settings" aria-label="Setări">${ICON.gear}</button>`)}<h2 class="numele tt">${esc(name)}</h2>${buddy(char, { look: [-0.4, 0] })}</div>
+      <div class="curge"><p class="fas"><b>@${esc(username)}</b><span>din ${day}</span></p><div class="fapte"></div>
+      <button class="banda poarta intai" style="${on("#ff6a1a")}" data-view="friends"><span class="fata"><span class="txt"><b class="tt">Prieteni</b><small></small></span><span class="sir"></span></span></button>
+      <button class="banda poarta" style="${on("#2f6bff")}" data-view="stats"><span class="fata"><span class="txt"><b class="tt">Statistici</b><small>carieră, performanță, istoric</small></span><span class="sir trepte" aria-hidden="true">${[30, 24, 40, 19, 36].map((h, i) => `<i style="height:${h}px;background:${i % 2 ? "#fff" : "#c6ff1a"}"></i>`).join("")}</span></span></button></div><div class="bara"><button class="edit">${label("Editează")}</button></div>`;
+    fitText(ctx.$(".numele"), Math.round(clamp(ctx.el.clientWidth * 0.14, 34, 52)), 24, () => ctx.el.clientWidth * 0.62);
+    const facts = ctx.$(".fapte"), gang = ctx.$(".intai");
+    facts.innerHTML = factsOf(null);
+    api("GET", `/people/${id}`).then(({ stats }) => { if (ctx.el.isConnected) facts.innerHTML = factsOf(stats); }, () => { /* rămân liniuțele; Statisticile au reîncercarea lor */ });
+    let drawn = null;
+    const paint = () => {
+      const near = [...social.online(), ...social.friends()].slice(0, 3), faces = [...new Set(near.map((p) => p.char))].map((c) => guy3d(c)).join("");
+      $("small", gang).textContent = social.summary() || "caută, adaugă, cheamă la joc";
+      if (drawn !== faces) $(".sir", gang).innerHTML = drawn = faces;
     };
-    update();
-    return update;
-  },
-
-  round(ctx) {
-    drawnSeq = state.seq;
-    const watching = !self()?.inRound, { letter, categories } = state;
-    ctx.el.classList.toggle("watch", watching);
-    ctx.el.innerHTML = `<div class="ghost" aria-hidden="true"></div><header class="head"><b class="letter" aria-label="Litera ${letter}">${letter}</b><div>${EXIT}<p></p><strong role="timer"></strong></div></header><div class="fuse"><i></i></div>
-      <div class="race" aria-hidden="true"></div>
-      ${watching ? "" : `<form class="strips" autocomplete="off">${categories.map(catOf).map((c) => `<label class="strip"><span class="tile">${ICON[c.id]}</span><input name="${c.id}" value="${esc(draft.answers[c.id])}" placeholder="${c.one}" aria-label="${c.one}" maxlength="${MAX_ANSWER}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" /></label>`).join("")}</form>`}
-      <div class="pit"><p role="status"></p>${watching ? "" : '<button class="stop" type="button" data-bleed><svg viewBox="0 0 100 100" aria-hidden="true"><path class="edge" d="M30 1h40l29 29v40L70 99H30L1 70V30z"/><path class="fill" d="M32 6h36l26 26v36L68 94H32L6 68V32z"/></svg><span>STOP</span><small></small></button>'}</div><div class="slamBox" aria-hidden="true"><b>STOP</b></div>`;
-    const inputs = ctx.$$("input"), stop = ctx.$(".stop"), race = ctx.$(".race"), pit = ctx.$(".pit p"), label = ctx.$(".head p"), timer = ctx.$("[role=timer]"), fuse = ctx.$(".fuse"), racers = new Map();
-    const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
-    let stopped = state.phase !== "playing", shown = null, moods = "";
-
-    // Mesajele de la server ating doar cursa, starea câmpurilor și textele; valorile scrise nu se rescriu niciodată.
-    const mark = (i) => i.parentNode.classList.toggle("ok", Boolean(i.value.trim()));
-    inputs.forEach(mark);
-    ctx.on("input", "input", (i) => {
-      draft.answers[i.name] = i.value;
-      draft.at[i.name] = Math.round(serverNow() - state.startedAt);
-      mark(i);
-      saveTimer ??= setTimeout(sendAnswers, 400);
-    });
-    ctx.on("submit", "form", (_, e) => e.preventDefault());
-    ctx.on("keydown", "input", (i, e) => {
-      if (e.key !== "Enter" || e.isComposing) return;
-      e.preventDefault();
-      const at = inputs.indexOf(i);
-      (inputs.slice(at + 1).find((x) => !x.value) ?? inputs.find((x) => !x.value) ?? inputs[(at + 1) % inputs.length]).focus();
-    });
-    ctx.after(calm ? 0 : 350, () => { if (!ctx.el.contains(document.activeElement)) inputs.find((i) => !i.value)?.focus({ preventScroll: true }); });
-    ctx.on("click", ".stop", () => {
-      if (!canStop()) return shake(stop);
-      clearTimeout(saveTimer);
-      saveTimer = null;
-      send("stop", { answers: draft.answers, at: draft.at });
-    });
-
-    const rule = () => stopRule(serverNow() - state.startedAt, state.settings.seconds, categories.length);
-    const canStop = () => state.phase === "playing" && !watching && countFilled(draft.answers) >= rule().need;
-
-    const update = () => {
-      const player = self(), locked = Boolean(player?.locked);
-      const list = [...(watching ? [] : [player]), ...state.players.filter((p) => p.id !== me)].filter((p) => p?.inRound);
-      for (const [id, d] of racers) if (!list.some((p) => p.id === id)) { d.remove(); racers.delete(id); }
-      for (const p of list) {
-        let d = racers.get(p.id);
-        if (!d) {
-          d = html(`<div style="--t:${TINT[p.char]}" class="${p.id === me ? "mine" : ""}">${guy(p.char)}<i></i><span>${esc(p.name)}</span></div>`);
-          race.append(d);
-          racers.set(p.id, d);
-        }
-        d.classList.toggle("off", !p.online);
-      }
-      race.style.setProperty("--n", list.length);
-      const editable = isPlaying() && !locked;
-      for (const i of inputs) if (i.disabled === editable) i.disabled = !editable;
-      ctx.el.classList.toggle("sent", state.phase === "collecting" || locked);
-      if (state.stoppedBy && !stopped) {
-        stopped = true;
-        shake(ctx.el, true);
-        if (state.stoppedBy === me) { document.activeElement?.blur?.(); ctx.el.classList.add("halted"); }
-      }
-      const by = state.stoppedBy === me ? "Ai oprit runda" : state.stoppedBy ? `${state.players.find((p) => p.id === state.stoppedBy)?.name ?? "Cineva"} a apăsat STOP` : "";
-      setText(label, by || roundOf());
-      label.classList.toggle("alarm", Boolean(by));
-    };
-    update();
-
-    ctx.raf(() => {
-      const { phase, settings, players } = state, left = secondsLeft(), whole = Math.ceil(left), { need, next } = rule();
-      const total = phase === "grace" ? settings.grace : settings.seconds, last = left <= 5 && isPlaying(), ready = canStop(), mine = countFilled(draft.answers);
-      setText(timer, phase === "collecting" ? "0" : Number.isFinite(whole) ? String(whole) : "∞");
-      fuse.style.setProperty("--k", phase === "collecting" ? 0 : Number.isFinite(left) && total ? clamp(left / total, 0, 1) : 1);
-      if (last && whole !== shown) {
-        shown = whole;
-        const ghost = ctx.$(".ghost");
-        ghost.textContent = whole || "";
-        replay(ghost, "hit");
-        if (!watching && !self()?.locked) shake(ctx.$(".strips"));
-      }
-      ctx.el.classList.toggle("last", last);
-      if (stop) {
-        stop.classList.toggle("ready", ready);
-        stop.setAttribute("aria-disabled", !ready);
-        setText($("small", stop), ready || phase !== "playing" ? "" : `${mine} din ${need}`);
-      }
-      setText(pit, watching ? (phase === "collecting" ? "Se adună răspunsurile" : "Runda e în curs. Intri la următoarea.")
-        : phase === "collecting" ? "Se adună răspunsurile"
-        : self()?.locked ? "Ai oprit runda. Ceilalți se grăbesc!"
-        : phase === "grace" ? "Termină repede!"
-        : ready ? "Lovește STOP!"
-        : next ? `Peste ${Math.ceil(next.inMs / 1000)} s ajung ${next.need} răspunsuri` : `Îți trebuie ${need} răspunsuri`);
-
-      const filled = [...racers.keys()].map((id) => (id === me ? mine : players.find((p) => p.id === id)?.filled ?? 0)), max = Math.max(0, ...filled), key = `${last}${filled}`;
-      if (key === moods) return;
-      moods = key;
-      [...racers.values()].forEach((d, i) => {
-        const k = filled[i];
-        d.style.setProperty("--k", k / categories.length);
-        mood($(".guy", d), k === categories.length ? "win" : last ? "worry" : k && k === max ? "happy" : "calm");
-      });
-    });
-    return update;
-  },
-
-  /** O categorie odată. Cadrul se calculează din ora serverului, deci mesajele și refreshul nu repornesc nimic. */
-  reveal(ctx) {
-    const { seq, categories, letter } = state, n = state.results.players.length;
-    ctx.el.innerHTML = `<canvas aria-hidden="true"></canvas>${EXIT}<p class="sr" role="status"></p><ul class="picks"></ul><div class="bar"><button class="next"></button></div>`;
-    const canvas = ctx.$("canvas"), g = canvas.getContext("2d"), list = ctx.$(".picks"), bar = ctx.$(".bar"), next = ctx.$(".next"), said = ctx.$("[role=status]");
-    let scale = 1, inset = 0, H = 758, dpr = 1, dirty = true, done = false, shown = -1, bump = null, awake = 0, now, last;
-
-    const view = (i) => {
-      const cat = categories[i], cells = state.results.cells[cat];
-      return {
-        i, cat, letter, count: categories.length, me, round: roundOf(), title: catOf(cat).label.toUpperCase(), bonus: state.reveal.i === i && state.reveal.bonus, next: categories[i + 1] && catOf(categories[i + 1]).label.toUpperCase(),
-        hint: "Atinge un răspuns ca să vezi detaliile",
-        rows: state.results.order[cat].map((id) => {
-          const c = cells[id], p = state.results.players.find((x) => x.id === id);
-          return { id, char: p.char, name: p.name, answer: written(c), key: c.id, ms: c.ms, pts: c.points, status: c.status, voted: c.voted };
-        }),
-      };
-    };
-    const size = () => {
-      const w = ctx.el.clientWidth;
-      scale = w / 390;
-      inset = parseFloat(getComputedStyle(ctx.el).paddingTop);
-      bar.style.setProperty("--foot", `${70 * scale}px`);
-      H = (ctx.el.clientHeight - inset - (bar.offsetHeight - 70 * scale)) / scale;
-      dpr = Math.min(2.5, devicePixelRatio);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(ctx.el.clientHeight * dpr);
-      const { top: y, row } = table(H, n);
-      list.style.top = `${inset + y * scale}px`;
-      list.style.setProperty("--row", `${row * scale}px`);
-      dirty = true;
-    };
-    const resized = new ResizeObserver(size);
-    resized.observe(ctx.el);
-    ctx.cleanup(() => resized.disconnect());
-    fontsReady.then(() => { dirty = true; });
-
-    const finished = () => serverNow() >= state.reveal.at + revealMs(n, state.reveal.bonus);
-    const pick = (cat) => (r) => {
-      const c = state.results.cells[cat][r.id];
-      const text = `${verdict(c)}${c.points ? `, ${WHY[c.points]}` : ""}`, label = `${r.name}: ${r.answer || "fără răspuns"}, ${r.pts} ${points(r.pts)}. ${text}`;
-      if (c.status === "empty") return `<li><span class="sr">${esc(label)}</span></li>`;
-      const shown = inDictionary(c) ? confirmed(c) : c.status === "corrected" && c.voted == null ? `„${r.answer}” corectat în ${c.name}` : text;
-      return `<li>${drawer(label, shown, actionOn(cat, r.id, c))}</li>`;
-    };
-    /** Ce se vede doar după ce categoria e completă: rândurile de atins și butonul gazdei. */
-    const settle = () => {
-      const { i } = state.reveal, cat = categories[i];
-      done = finished();
-      ctx.el.classList.toggle("done", done);
-      ctx.el.classList.toggle("lead", done && isHost());
-      next.disabled = !done || !isHost() || Boolean(state.vote);
-      next.textContent = i + 1 < categories.length ? "Categoria următoare" : "Vezi clasamentul";
-      if (!done) return list.replaceChildren();
-      sync(list, now.rows.map(pick(cat)));
-      const key = `${seq}:${cat}`, pts = Object.fromEntries(now.rows.map((r) => [r.id, r.pts]));
-      if (seen[key] && now.rows.some((r) => seen[key][r.id] !== r.pts)) bump = { from: seen[key], start: performance.now() + 300 };
-      seen[key] = pts;
-    };
-    const update = () => {
-      if (!state.reveal) return;
-      const { i } = state.reveal;
-      now = view(i);
-      last = i ? view(i - 1) : null;
-      if (shown !== i) { shown = i; bump = null; said.textContent = `${catOf(categories[i]).label}, categoria ${i + 1} din ${categories.length}`; }
-      dirty = true;
-      settle();
-    };
-    size();
-    update();
-
-    ctx.raf(() => {
-      if (!state.reveal) return;
-      let t = (serverNow() - state.reveal.at) / 1000;
-      if (!done && finished()) { settle(); awake = performance.now() + 500; } // cât apare și butonul gazdei
-      if (done && !dirty && !bump && performance.now() > awake) return;
-      dirty = false;
-      let k = bump ? (performance.now() - bump.start) / 900 : 0;
-      if (k >= 1) { bump = null; dirty = true; }
-      now.bump = bump && { from: bump.from, k: Math.max(0, k) };
-      // Fără animații: fiecare jucător apare direct la locul lui, în același ritm.
-      if (calm && t >= 0) t = t < REVEAL.intro ? REVEAL.intro - 0.001 : done ? t : REVEAL.intro + Math.min(n, Math.floor((t - REVEAL.intro) / REVEAL.single)) * REVEAL.single;
-      const k2 = dpr * scale;
-      g.setTransform(k2, 0, 0, k2, 0, inset * dpr);
-      if (t < 0 && last) drawReveal(g, last, 1e3, H, clamp(t / 0.24 + 1, 0, 1));
-      else drawReveal(g, now, t, H);
-    });
-    ctx.on("click", ".next", () => send("next", { i: state.reveal.i }));
-    ctx.on("click", ".contest", (b) => send("contest", { cat: b.dataset.cat, id: b.dataset.id }));
-    ctx.on("click", ".flag", (b) => report(b.dataset));
-    ctx.on("click", ".picks li", toggleRow);
-    return update;
-  },
-
-  results(ctx) {
-    const cats = state.categories.map(catOf), { results } = state, mine = results.players.some((p) => p.id === me);
-    ctx.el.innerHTML = `<div class="view"><div class="track">${["me", ...cats].map((c, i) => `<section class="scroll">${EXIT}<h2>${i ? c.label : mine ? 'Ai luat <b class="n">0</b> <span></span>' : `Runda cu litera ${results.letter}`}</h2><ul class="${i ? "versus" : "own"}"></ul></section>`).join("")}</div></div><nav class="tabs" aria-label="Categorii"><button data-i="0">${mine ? "Tu" : "Tot"}</button>${cats.map((c, i) => `<button data-i="${i + 1}">${ICON[c.id]}</button>`).join("")}</nav><div class="bar"><button class="ready">Vezi clasamentul</button></div>`;
-    const tabs = ctx.$$(".tabs button"), lists = ctx.$$("ul");
-
-    const ownRow = (c, i) => {
-      const x = state.results.cells[c.id][me];
-      if (!x) return `<li><button data-i="${i + 1}"><span class="tile">${ICON[c.id]}</span><span class="t"><em>${c.label}</em></span></button></li>`;
-      const text = verdict(x);
-      return `<li class="p${x.points}" style="--i:${i}"><button data-i="${i + 1}"><span class="tile">${ICON[c.id]}</span><span class="t"><em>${esc(written(x)) || "nimic"}</em>${text === "Corect" || x.status === "empty" ? "" : `<small>${esc(text)}</small>`}</span><b>${x.points}</b></button></li>`;
-    };
-    const row = (cat) => (p, i) => {
-      const x = state.results.cells[cat][p.id], side = actionOn(cat, p.id, x), known = inDictionary(x);
-      return `<li class="p${x.points}" style="--i:${i}">${guy(p.char, x.points >= 10 ? "win" : x.points ? "happy" : "worry")}<span class="t"><small>${nameOf(p)}</small><em>${esc(written(x)) || "nimic"}</em><small class="v">${esc(verdict(x))}${x.points ? `, ${WHY[x.points]}` : ""}</small></span>${known ? `<i class="ok">${ICON.check}</i>` : side || "<i></i>"}<b>${x.points}</b>${known ? drawer(`${p.name}: ${written(x)}. Detalii`, confirmed(x), side) : ""}</li>`;
-    };
-    const update = () => {
-      const { cells, players } = state.results;
-      const ordered = [...players].sort((a, b) => (b.id === me) - (a.id === me));
-      sync(lists[0], cats.map(ownRow));
-      cats.forEach((c, i) => {
-        sync(lists[i + 1], ordered.map(row(c.id)));
-        const doubt = Object.values(cells[c.id]).some((x) => x.status === "unknown" && x.voted == null && !contestOf(c.id, x)?.result);
-        tabs[i + 1].classList.toggle("doubt", doubt);
-        tabs[i + 1].setAttribute("aria-label", `${c.label}${doubt ? ", de verificat" : ""}`);
-      });
-      const total = players.find((p) => p.id === me)?.total;
-      if (!mine || total === ctx.total) return;
-      ctx.$("h2 span").textContent = points(total);
-      count(ctx.$(".n"), ctx.total = total);
-    };
-    update();
-    pager(ctx, page, (i) => { page = i; });
-    ctx.on("click", ".contest", (b) => send("contest", { cat: b.dataset.cat, id: b.dataset.id }));
-    ctx.on("click", ".flag", (b) => report(b.dataset));
-    ctx.on("click", ".versus li", toggleRow);
-    ctx.on("click", ".ready", () => { after = "standings"; route(); });
-    return update;
-  },
-
-  vote(ctx) {
-    const { n } = state.vote, contest = state.contests[n], { cat } = contest, label = catOf(cat).label;
-    const row = state.results.cells[cat], authors = state.results.players.filter((p) => row[p.id].id === contest.id && canContest(row[p.id])), x = row[authors[0].id];
-    const eligible = state.vote.voters.includes(me), fixed = x.status === "corrected";
-    const who = authors.some((p) => p.id === me) ? "răspunsul tău" : `${fixed ? "" : "zice "}${esc(listNames(authors.slice(0, 2).map((p) => p.name)))}${authors.length > 2 ? ` și încă ${authors.length - 2}` : ""}`;
-    const forms = [...new Set(authors.map((p) => `„${written(row[p.id])}”`))];
-    ctx.el.innerHTML = `<header class="vh"><span class="tile">${ICON[cat]}</span><h1>${fixed ? "Acceptăm corectura?" : `Merge la ${label.toLowerCase()} cu ${state.results.letter}?`}</h1><strong role="timer"></strong></header><div class="fuse"><i></i></div><div class="sign"><b>${esc(judged(x))}</b></div><div class="by">${authors.slice(0, 3).map((p) => guy(p.char, "worry")).join("")}<span>${who}${fixed ? `, scris ${esc(listNames(forms))}` : ""}</span><a href="https://www.google.com/search?q=${encodeURIComponent(`${judged(x)} ${label}`)}" target="_blank" rel="noopener noreferrer">${ICON.search}Google</a></div>
-      <div class="urn" aria-hidden="true"></div><p class="tally" role="status"></p><div class="ring2"><button class="no" data-bleed><span>Respinge</span></button><button class="yes" data-bleed><span>Acceptă</span></button></div>`;
-    const sign = ctx.$(".sign b"), urn = ctx.$(".urn"), tally = ctx.$(".tally"), buttons = ctx.$$(".ring2 button");
-    fitText(sign, 74, 22, () => ctx.el.clientWidth - 34);
-    let over = false;
-    // Punctele de dinainte de vot, ca verdictul să arate diferența reală.
-    const before = Object.fromEntries(Object.entries(row).map(([id, c]) => [id, c.points]));
-
-    const finish = ({ yes, no }) => {
-      over = true;
-      const won = yes > no, lostVote = yes < no;
-      const scores = state.results.cells[cat], moved = state.results.players.filter((p) => scores[p.id].points !== before[p.id])
-        .sort((a, b) => authors.some((x) => x.id === b.id) - authors.some((x) => x.id === a.id));
-      const box = html(`<div class="verdict ${won ? "won" : lostVote ? "lost" : "tie"}" role="status"><h1>${won ? "ACCEPTAT" : lostVote ? "RESPINS" : "EGALITATE"}</h1><p>${esc(judged(x))}</p><div class="jury">${authors.slice(0, 4).map((p) => `<div>${guy(p.char, won ? "win" : lostVote ? "worry" : "calm")}<span>${nameOf(p)}</span></div>`).join("")}</div>
-        <div class="score"><div><b>${yes}</b><span>pentru</span></div><i></i><div><b>${no}</b><span>împotrivă</span></div></div>
-        <ul>${moved.slice(0, 4).map((p) => { const d = scores[p.id].points - before[p.id]; return `<li>${nameOf(p)}<b>${d > 0 ? "+" : "−"}${Math.abs(d)}</b></li>`; }).join("") || "<li>Punctajul rămâne la fel</li>"}${moved.length > 4 ? `<li>și încă ${moved.length - 4}</li>` : ""}</ul></div>`);
-      ctx.el.replaceChildren(box);
-      fitText($("h1", box), Math.round(clamp(ctx.el.clientWidth * 0.19, 44, 78)), 30, () => ctx.el.clientWidth - 32);
-      if (!calm) {
-        shake(box, true);
-        box.querySelectorAll(".jury .guy").forEach((g, i) => {
-          g.style.transformOrigin = "50% 100%";
-          const motion = won ? [[0, 1, 1], [0, 1.12, 0.84], [-34, 0.94, 1.1], [0, 1.12, 0.86], [-22, 0.96, 1.07], [0, 1.08, 0.92], [0, 1, 1]] : lostVote ? [[0, 1, 1], [0, 1.16, 0.76], [0, 1.1, 0.84], [0, 1.12, 0.82]] : [[0, 1, 1], [0, 1.04, 0.95], [0, 1, 1]];
-          g.animate(motion.map(([y, sx, sy]) => ({ transform: `translateY(${y}%) scale(${sx},${sy})` })), { duration: won ? 1100 : 700, delay: 220 + i * 70, easing: "ease-in-out", fill: "forwards" });
-          if (lostVote) $(".eyes", g).animate([1, 0.08, 1, 1, 0.08, 1].map((k) => ({ transform: `scaleY(${k})` })), { duration: 900, delay: 420 + i * 70 });
-        });
-      }
-      // Dacă urmează alt vot, timpul lui curge deja: verdictul stă mai puțin pe ecran.
-      ctx.after(state.vote ? 1500 : 2300, () => {
-        screen().done = true;
-        if (!state.reveal) { after = "results"; page = state.categories.indexOf(cat) + 1; }
-        route();
-      });
-    };
-    const update = () => {
-      const { result } = state.contests[n] ?? {};
-      if (over) return;
-      if (result) return finish(result);
-      const { voters, cast } = state.vote;
-      while (urn.childElementCount < voters.length) urn.append(document.createElement("i"));
-      while (urn.childElementCount > voters.length) urn.lastElementChild.remove();
-      [...urn.children].forEach((d, i) => d.classList.toggle("in", i < cast));
-      buttons.forEach((b) => { b.disabled = !eligible || state.voted; });
-      ctx.el.classList.toggle("voted", state.voted);
-      const waiting = state.contests.length - n - 1;
-      tally.textContent = `${state.voted ? "Ai votat. " : eligible ? "" : authors.some((p) => p.id === me) ? "Votează ceilalți. " : "Votează cine a jucat runda. "}${cast} din ${voters.length} voturi${waiting ? `, încă ${waiting} la rând` : cast || state.voted ? "" : ", votul e anonim"}`;
-    };
-    ctx.on("click", ".ring2 button", (b) => {
-      if (over || !eligible || state.voted) return;
-      const accept = b.classList.contains("yes");
-      ctx.el.classList.remove("saidYes", "saidNo");
-      ctx.el.classList.add(accept ? "saidYes" : "saidNo");
-      shake(ctx.$(".sign"));
-      send("vote", { n, accept });
-    });
-    ctx.raf(() => {
-      if (over) return false;
-      const left = state.vote?.n === n ? secondsLeft() : 0;
-      ctx.$("[role=timer]").textContent = Math.min(15, Math.ceil(left));
-      ctx.$(".fuse").style.setProperty("--k", clamp(left / 15, 0, 1));
-      ctx.el.classList.toggle("last", left <= 5);
-    });
-    update();
-    return update;
-  },
-
-  standings(ctx) {
-    ctx.el.innerHTML = `<header class="sh"><h1>Clasament</h1>${EXIT}<div><p role="status"></p><button class="chip">Răspunsuri</button></div></header><ol class="run"></ol><div class="bar split"><button class="main"></button><button class="end">Încheie</button></div>`;
-    const list = ctx.$("ol"), bar = ctx.$(".bar"), main = ctx.$(".main"), end = ctx.$(".end");
-    let drawn = "";
-    const build = (still) => {
-      const gainOf = (id) => state.results.players.find((p) => p.id === id)?.total ?? 0;
-      const rank = state.standings, before = [...rank].sort((a, b) => (b.score - gainOf(b.id)) - (a.score - gainOf(a.id))), max = Math.max(1, rank[0]?.score);
-      list.classList.toggle("in", still);
-      list.style.setProperty("--n", rank.length);
-      list.innerHTML = rank.map((p, i) => {
-        const was = before.indexOf(p), old = p.score - gainOf(p.id);
-        return `<li data-p="${p.id}" style="--from:${was - i};--w:${p.score / max};--w0:${old / max};--t:${TINT[p.char]}"><div class="lane"><span><em>${p.rank}. ${nameOf(p)}</em></span></div><div class="rider">${guy(p.char, p.rank === 1 && p.score ? "win" : was > i ? "happy" : was < i ? "worry" : "calm")}</div><b data-to="${p.score}">${still ? p.score : old}</b></li>`;
-      }).join("");
-      ctx.$$(".lane em").forEach((e) => fitText(e, Math.round(clamp(list.firstElementChild.clientHeight * 0.33, 17, 24)), 13, () => e.clientWidth));
-      if (!still) ctx.after(450, () => { list.classList.add("in"); ctx.$$("ol b").forEach((b) => count(b, Number(b.dataset.to), 1000)); });
-    };
-    const update = () => {
-      const key = JSON.stringify(state.standings);
-      if (key !== drawn) { build(Boolean(drawn)); drawn = key; }
-      const { players } = state, ready = players.filter((p) => p.ready).length, mine = self()?.ready, enough = isLastRound() || onlineCount() >= MIN_PLAYERS;
-      for (const li of list.children) {
-        const p = players.find((x) => x.id === li.dataset.p), span = $(".lane span", li), tick = $(".ico", span);
-        li.classList.toggle("off", !p?.online);
-        if (!p?.ready) tick?.remove();
-        else if (!tick) span.append(html(ICON.check));
-      }
-      ctx.$("p").textContent = !enough ? "Mai trebuie un jucător conectat" : ready ? `Gata ${ready} din ${players.length}` : `după ${roundOf().toLowerCase()}`;
-      // Gazda poate merge mai departe și fără să aștepte pe toată lumea.
-      const force = mine && isHost();
-      main.textContent = force ? (isLastRound() ? "Vezi podiumul" : "Pornește acum") : mine ? "Aștept ceilalți" : "Gata";
-      main.disabled = mine && !(force && enough);
-      end.hidden = !isHost() || isLastRound();
-      bar.classList.toggle("split", !end.hidden);
-    };
-    ctx.on("click", ".main", () => send(self()?.ready ? "start" : "ready"));
-    ctx.on("click", ".end", () => ask("Închei partida pentru toți?", "Închei", () => send("end")));
-    ctx.on("click", ".chip", () => { after = "results"; route(); });
-    update();
-    return update;
-  },
-
-  podium(ctx) {
-    const accounts = new Map(), rank = state.standings, winners = rank.filter((p) => p.rank === 1), solo = winners.length === 1, order = [1, 0, 2].filter((i) => rank[i]);
-    ctx.el.innerHTML = `<div class="rays" aria-hidden="true" data-bleed></div><canvas class="conf" aria-hidden="true"></canvas><header class="ph"><h1>${solo ? nameOf(winners[0]) : "Egalitate"}</h1><p>${solo ? (winners[0].id === me ? "Ai câștigat" : "a câștigat") : `${esc(listNames(winners.map((p) => (p.id === me ? "Tu" : p.name)).sort((a, b) => (b === "Tu") - (a === "Tu"))))},`} cu ${winners[0].score} ${points(winners[0].score)}</p></header><div class="stand">${order.map((i) => rank[i]).map((p) => `<div class="pil k${p.rank - 1}" data-p="${p.id}" style="--t:${TINT[p.char]}">${p.rank === 1 ? CROWN : ""}${guy(p.char, p.rank === 1 ? "win" : "happy")}<div class="block"><b>${p.rank}</b><span>${solo && p.rank === 1 ? "" : nameOf(p)}</span><small>${p.score}</small></div><div class="meet"></div></div>`).join("")}</div>
-      <ol class="fans">${rank.slice(3).map((p, i) => `<li data-p="${p.id}" style="--i:${i}">${guy(p.char, "happy")}<span>${p.rank}. ${nameOf(p)}</span><small>${p.score}</small><div class="meet"></div></li>`).join("")}</ol><div class="bar split"><button class="again"></button><button class="exit2">Acasă</button></div>`;
-    fitText(ctx.$("h1"), Math.round(clamp(Math.min(ctx.el.clientWidth * 0.21, ctx.el.clientHeight * 0.11), 50, 88)), 30, () => ctx.$("h1").clientWidth);
-    ctx.after(60, () => ctx.el.classList.add("in"));
-    ctx.after(calm ? 0 : 2150, () => { shake(ctx.el, true); ctx.el.classList.add("boom"); });
-    ctx.on("click", ".again", () => send("rematch"));
-    ctx.on("click", ".exit2", () => ask("Ieși din cameră?", "Ies", exitRoom));
-
-    const canvas = ctx.$("canvas"), g = canvas.getContext("2d"), dpr = Math.min(2, devicePixelRatio), W = ctx.el.clientWidth, H = ctx.el.clientHeight, bits = [];
-    canvas.width = W * dpr;
-    canvas.height = H * dpr;
-    g.scale(dpr, dpr);
-    const fire = (x, dir) => {
-      for (let i = 0; i < 46; i++) {
-        const a = -Math.PI / 2 + dir * (0.15 + Math.random() * 0.55), v = 430 + Math.random() * 520;
-        bits.push({ x, y: H * 0.8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 6 + Math.random() * 9, h: 10 + Math.random() * 15, r: Math.random() * 6, s: Math.random() * 12 - 6, c: ["#c6ff1a", "#ff6a1a", "#fff", TINT[winners[0].char]][i % 4] });
-      }
-    };
-    if (!calm) {
-      [2150, 2600, 4200, 6400].forEach((ms) => ctx.after(ms, () => { fire(-5, 1); fire(W + 5, -1); }));
-      let t = 0;
-      ctx.raf((dt) => {
-        t += dt;
-        g.clearRect(0, 0, W, H);
-        for (let i = bits.length; i--;) {
-          const b = bits[i];
-          b.vy += 620 * dt; b.vx *= 1 - 0.9 * dt; b.vy *= 1 - 0.7 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.s * dt;
-          if (b.y > H + 30) { bits.splice(i, 1); continue; }
-          g.save(); g.translate(b.x, b.y); g.rotate(b.r); g.transform(1, 0, -0.35, Math.cos(b.r * 1.7), 0, 0); g.fillStyle = b.c; g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); g.restore();
-        }
-        return t < 7 || bits.length > 0;
-      });
-    }
-    const update = () => {
-      ctx.$(".again").disabled = !isHost();
-      ctx.$(".again").textContent = isHost() ? "Revanșă" : "Aștept gazda";
-      for (const p of state.players) if (p.user) accounts.set(p.id, p.user); // rămân și după ce jucătorul iese
-      ctx.$$("[data-p]").forEach((el) => {
-        const id = accounts.get(el.dataset.p), { name } = rank.find((p) => p.id === el.dataset.p), meet = $(".meet", el);
-        const str = !user || !id || id === user.id ? "" : `<button class="tap" aria-label="Profil: ${esc(name)}"></button>${social.relationTo(id) === null ? `<button class="plus" aria-label="Adaugă prieten: ${esc(name)}">${ICON.plus}</button>` : ""}`;
-        if (meet.drawn !== str) meet.innerHTML = meet.drawn = str;
-      });
-    };
-    ctx.on("click", ".meet button", async (b) => {
-      const p = rank.find((x) => x.id === b.closest("[data-p]").dataset.p), id = accounts.get(p.id);
-      if (b.classList.contains("tap")) return social.openPerson({ ...p, id });
-      b.disabled = true;
-      await social.act(id, "add");
-      b.disabled = false;
-    });
-    update();
-    return update;
+    ctx.on("click", ".edit", () => { intent = null; show("name"); });
+    paint();
+    return paint;
   },
 };
+
+/** Ecranele rămase în desenul plat până la M7.3. */
+const flat = statsScreens({ api, show, user: () => user, top, greet, pager, play: () => { pick = "classic"; rules = defaults(pick); begin({ create: true }); } });
 
 async function invite() {
   const url = `${location.origin}/?room=${state.code}`;
@@ -1366,7 +831,10 @@ if (/^[A-HJ-NP-Z2-9]{6}$/.test(urlCode)) {
   // Cu cont sau după refresh intrăm direct în cameră; un invitat cu un link nou își confirmă numele.
   loaded.then(() => (user || (myName && urlCode === store("tomapan_room")) ? enter(urlCode) : show("name")));
 } else {
-  show("home");
-  loaded.then(() => { if (!net && view === "home") route(); });
-  if (urlCode) note("Linkul nu are un cod de cameră valid.");
+  // Cine a mai fost aici vede imediat Home; altfel așteptăm să aflăm dacă are deja un cont deschis.
+  if (known) show("home");
+  loaded.then(() => {
+    if (!screen()) show(landing()); else if (!net && view === "home") route();
+    if (urlCode) note("Linkul nu are un cod de cameră valid.");
+  });
 }

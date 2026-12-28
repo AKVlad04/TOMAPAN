@@ -18,8 +18,9 @@ export const screen = () => current;
 /**
  * Pune un ecran nou peste cel vechi. `build(ctx)` întoarce, opțional, funcția care îl actualizează pe loc.
  * Un ecran deja montat nu se reconstruiește: așa rămân neatinse tastarea și animațiile.
+ * `turn(vechi, nou, gata)`: trecerea proprie, sau false ca să rămână cea obișnuită.
  */
-export function mount(id, name, build, cut) {
+export function mount(id, name, build, cut, turn) {
   const prev = current;
   prev?.cleanup.forEach((f) => f());
   document.activeElement?.blur?.();
@@ -45,7 +46,7 @@ export function mount(id, name, build, cut) {
   if (!prev) return;
   prev.el.inert = true;
   if (cut || calm) prev.el.remove();
-  else fade(prev.el, el);
+  else if (!turn?.(prev, current, () => prev.el.remove())) fade(prev.el, el);
 }
 
 /** Ecranul nou apare peste cel vechi, scurt și discret. */

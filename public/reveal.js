@@ -65,20 +65,20 @@ function lines(str) {
 function icon(id, x, y, sz, color) { space(x - sz / 2, y - sz / 2, sz / 24); g.fillStyle = color; g.fill(path(PATH[id]), "evenodd"); end(); }
 
 const MOUTH = { 1: "M-13 -3Q0 12 13 -3", 0: "M-10 0H10", "-1": "M-14 3q5 -8 9.3 0t9.3 0 9.3 0 9.3 0", 4: "M-12 4Q-5 -6 1 1T13 -4" };
-const HEAD = [8, 3, 15, 6, 4, 2, 5, 6, 34, 18]; // vârful capului fiecărui personaj, pentru coroană
+const HEAD = [8, 3, 15, 6, 4, 2, 5, 6, 34, 18, 4, 1, 12, 4, 3, 1, 6, 3]; // vârful capului fiecărui personaj, pentru coroană
 /**
  * smile: −1 trist, 0 neutru, 1 zâmbet, 2 victorie, 3 mirat, 4 confuz. blink: 1 = ochi închiși. look: unde privește, −1…1.
  * squash: turtire elastică pe verticală, cu tălpile pe loc (negativ = întindere). crown: 0–1, coroana cade pe cap.
  */
 function avatar(id, x, y, size, { smile = 1, blink = 0, rot = 0, crown = 0, look = [0, 0], squash = 0, blush = 0 } = {}) {
   if (size <= 0) return;
-  const [body, eyes, [mx, my]] = BODY[id];
+  const [body, eyes, [mx, my], extra = []] = BODY[id];
   space(x, y, size / 100, rot); g.translate(0, 50); g.scale(1 + squash * 0.6, 1 - squash); g.translate(-50, -100); g.fillStyle = TINT[id]; g.fill(path(body));
-  const dark = id === 2 ? paper : ink, light = id === 2 ? ink : paper;
+  for (const [color, d] of extra) { g.fillStyle = color; g.fill(path(d)); }
   eyes.forEach(([cx, cy, r], i) => {
     const big = smile === 3 ? 1.15 : smile === 4 && i % 2 ? 0.74 : 1, [lx, ly] = smile === 4 ? [0.75, -0.8] : look;
-    if (blink > 0.85) { space(cx, cy, r / 10); g.lineWidth = 5; g.strokeStyle = dark === paper ? ink : dark; g.lineCap = "round"; g.stroke(path("M-10 0Q0 8 10 0")); end(); return; }
-    space(cx, cy, big); g.scale(1, 1 - 0.92 * blink); disc(0, 0, r, light); disc(r * 0.4 * lx, 1 + r * 0.4 * ly, r * 0.56, dark); end();
+    if (blink > 0.85) { space(cx, cy, r / 10); g.lineWidth = 5; g.strokeStyle = ink; g.lineCap = "round"; g.stroke(path("M-10 0Q0 8 10 0")); end(); return; }
+    space(cx, cy, big); g.scale(1, 1 - 0.92 * blink); disc(0, 0, r, paper); disc(r * 0.4 * lx, 1 + r * 0.4 * ly, r * 0.56, ink); end();
   });
   if (blush > 0) { alpha(blush * 0.5); for (const side of [-1, 1]) disc(mx + side * 24, my - 4, 6, "#ff3d5a"); end(); }
   space(mx, my, 1); g.lineWidth = 5.5; g.strokeStyle = ink; g.lineCap = "round"; g.fillStyle = ink;

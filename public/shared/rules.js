@@ -24,7 +24,8 @@ export const SETTINGS = {
 };
 
 export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 10;
+export const MAX_PLAYERS = 10; // cât încape într-o cameră; fiecare joc își poate pune limita lui, în games.js
+export const CHARACTERS = 18; // câte personaje sunt; ordinea lor nu se schimbă, conturile țin minte numărul
 export const MAX_NAME = 24;
 export const MAX_ANSWER = 60;
 /** Sub atâtea runde, o categorie sau o literă nu poate fi încă „cea mai bună”. */
@@ -33,9 +34,9 @@ export const USERNAME = /^[a-z0-9][a-z0-9._-]{2,19}$/i;
 export const PASSWORD = { min: 8, max: 128 };
 
 export const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
-export const isChar = (c) => Number.isInteger(c) && c >= 0 && c < MAX_PLAYERS;
+export const isChar = (c) => Number.isInteger(c) && c >= 0 && c < CHARACTERS;
 
-/** Reacțiile din lobby; desenele lor sunt în public/react.js, în aceeași ordine. */
+/** Reacțiile din lobby; cadrele lor sunt în public/guy3d.js, în aceeași ordine. */
 export const REACTIONS = ["Salut", "Râs", "Inimă", "Ochelari", "Provocare", "Aplauze", "Somn", "Furie"];
 
 /** Răspuns găsit direct în dicționar, inclusiv printr-un alias: niciun vot nu îl atinge, poate fi doar raportat. */

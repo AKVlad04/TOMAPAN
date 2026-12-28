@@ -1,14 +1,10 @@
-// Desenele jocului: wordmark tăiat din blocuri, zece personaje cu expresii și iconițe pline.
+// Desenele jocului: wordmark tăiat din blocuri, personajele plate din timpul jocului și iconițe pline.
 export const LOGO = {
   T: [10, "M0 0H10V4H7V12H3V4H0z"], O: [10, "M2 0H8L10 2V10L8 12H2L0 10V2zM3.7 3.8V8.2H6.3V3.8z"], M: [12.6, "M0 12V0H3.7L6.3 4.5 8.9 0H12.6V12H9V6.5L6.3 10.6 3.6 6.5V12z"],
   A: [10, "M0 12V2.5L2.5 0H7.5L10 2.5V12H6.5V9.2H3.5V12zM3.5 3.6V6H6.5V3.6z"], P: [9.6, "M0 0H7.4L9.6 2.2V6.6L7.4 8.8H3.5V12H0zM3.5 3.2V5.6H6.2V3.2z"], N: [10.4, "M0 12V0H3.3L6.9 6.2V0H10.4V12H7.1L3.5 5.8V12z"],
 };
-export function logo(text = "TOMAPAN", colors = ["#c6ff1a", "#fff", "#ff6a1a", "#fff", "#c6ff1a", "#fff", "#ff6a1a"]) {
-  let x = 0; const out = [...text].map((c, i) => { const [w, d] = LOGO[c]; const g = `<g transform="translate(${x.toFixed(2)} 0)"><path style="--i:${i}" fill="${colors[i]}" fill-rule="evenodd" d="${d}"/></g>`; x += w + 0.9; return g; }).join("");
-  return `<svg class="logo" viewBox="-0.5 -3.5 ${(x + 1.2).toFixed(1)} 17" role="img" aria-label="TOMAPAN"><g transform="skewX(-7) translate(1.2 0)">${out}</g></svg>`;
-}
-export const TINT = ["#ff6a1a", "#c6ff1a", "#ffffff", "#4a93ff", "#ff83c8", "#ffd21a", "#a47bff", "#1fd6b4", "#ff4b45", "#e9c79a"];
-// formă, ochi [x, y, r], gură [x, y]
+export const TINT = ["#ff6a1a", "#c6ff1a", "#93a8cc", "#4a93ff", "#ff83c8", "#ffd21a", "#a47bff", "#1fd6b4", "#ff4b45", "#e9c79a", "#ff2e93", "#c4ffe6", "#13b35c", "#10c1f2", "#c9642a", "#7a76ff", "#ff9a78", "#ffd21a"];
+// formă, ochi [x, y, r], gură [x, y] și, unde e cazul, detalii pictate peste formă [culoare, desen]
 export const BODY = [
   ["M8 100V50a42 42 0 0 1 84 0v50z", [[36, 48, 11], [64, 48, 11]], [50, 70]],
   ["M50 3c8 0 12 5 15 12l33 73c3 7-1 12-8 12H10c-7 0-11-5-8-12l33-73c3-7 7-12 15-12z", [[40, 52, 9.5], [61, 52, 9.5]], [50, 74]],
@@ -20,12 +16,20 @@ export const BODY = [
   ["M8 100V46L18 12l13 19L42 3l12 26L68 6l5 27 14-15 5 28v54z", [[36, 54, 10], [65, 54, 10]], [50, 76]],
   ["M2 100a48 66 0 0 1 96 0z", [[37, 64, 9.5], [63, 64, 9.5]], [50, 83]],
   ["M7 100V38a21.5 21.5 0 0 1 43-5 21.5 21.5 0 0 1 43 5v62z", [[31, 44, 11], [69, 44, 11]], [50, 70]],
+  ["M50 3.1Q54.5 3.1 60.3 10.8 66 18.6 71.9 22.9 77.8 27.1 86.9 30.2 96.1 33.3 97.5 37.6 98.9 41.9 93.3 49.8 87.7 57.6 85.4 64.5 83.2 71.4 83.1 81.1L83 93Q83 100 75.7 100 68 97 57 93 50 91 43 93 32 97 24.3 100 17 100 17 93L16.9 81.1Q16.8 71.4 14.6 64.5 12.3 57.6 6.7 49.8 1.1 41.9 2.5 37.6 3.9 33.3 13.1 30.2 22.2 27.1 28.1 22.9 34 18.6 39.7 10.8 45.5 3.1 50 3.1z", [[38, 46, 10], [62, 46, 10]], [50, 66]],
+  ["M40 1Q50 0 60 1 70 2 78 7.5 86 13 89 21.5 92 30 91 37 90 44 96.5 47 103 50 103.5 55 104 60 97 61.5 90 63 88 69.5 86 76 83 82 80 90 86 93.5 92 97 85 98.5 78 100 67 99.5 56 98 45 94.5 34 91 25.5 83.5 17 76 14 69.5 11 63 3.5 61.5-4 60-3.5 55-3 50 3.5 47 10 44 9 37 8 30 11 21.5 14 13 22 7.5 30 2 40 1z", [[36, 36, 10.5], [64, 36, 10.5]], [50, 58]],
+  ["M20 12H80a13 13 0 0 1 13 13V87a13 13 0 0 1-13 13H20A13 13 0 0 1 7 87V25A13 13 0 0 1 20 12z", [[35, 46, 11.5], [65, 46, 11.5]], [50, 70]],
+  ["M2 100Q-1 80 1 61 3 48 9.5 35 16 22 27 13.5 38 5 50 3.5 62 2 73 5.5 84 9 91.5 17 99 25 101 33.5 103 42 99.5 47.5 96 53 90.5 52.5 85 52 84 47 83 42 79.5 39 76 36 72 37 68 38 68 43 68 48 72 54 76 60 82 66 88 72 95 78 102 84 104 100z", [[27, 48, 9.5], [51, 48, 9.5]], [40, 69], [["#fff", "M62-3a8 8 0 1 0 .1 0zM76 0a10 10 0 1 0 .1 0zM90 9a10 10 0 1 0 .1 0zM99 24a9 9 0 1 0 .1 0zM98 39a7.5 7.5 0 1 0 .1 0z"]]],
+  ["M50 3C22 3-3 20-3 36q0 8 9 8H14C18 66 10 80 10 90q0 10 10 10H80q10 0 10-10C90 80 82 66 86 44h8q9 0 9-8C103 20 78 3 50 3z", [[35, 61, 10], [65, 61, 10]], [50, 81], [["#f6dcae", "M14 44C18 66 10 80 10 90q0 10 10 10H80q10 0 10-10C90 80 82 66 86 44z"], ["#fff1d8", "M50 8a9 7 0 1 0 .1 0zM20 20a7 6 0 1 0 .1 0zM80 20a7 6 0 1 0 .1 0z"]]],
+  ["M88 19A50 50 0 1 0 88 81 33 33 0 1 1 88 19z", [[17.5, 45, 8.5], [38.5, 47, 8.5]], [29, 67], [["#ffcf2e", "M86 34l4.5 10 11 1-8.3 7.5 2.5 11L86 57.7 76.3 63.5l2.5-11L70.5 45l11-1z"]]],
+  ["M50 6a47 47 0 1 0 .1 0z", [[37, 40, 11], [63, 40, 11]], [50, 59], [["#7a4dff", "M-10 62C4 98 96 98 110 62 112 108-12 108-10 62z"], ["#c6ff1a", "M-10 62C4 90 96 90 110 62 108 98-8 98-10 62z"]]],
+  ["M37.2 5.6Q42.7 2 64 2 85.3 2 87.7 3.9 90.1 5.8 84 18 77.9 30.2 78.6 32.1 79.2 34 89.5 34 99.8 34 97.2 37.9 94.7 41.8 68.5 68 42.3 97 38.6 99 35 100 38 82 41 66.4 39 64.2 37 62 21 62 5 62 4.7 58.4 4.3 54.8 18 32 31.7 9.2 37.2 5.6z", [[43, 31, 10.5], [68, 31, 10.5]], [52, 50]],
 ];
 /** Personaj. Expresia se schimbă din clasă: m-calm, m-happy, m-worry, m-shout, m-win, m-shy, m-sleep. */
 export function guy(char, mood = "calm") {
-  const [body, eyes, [mx, my]] = BODY[char]; const ink = "#0c0c0a";
-  return `<svg class="guy m-${mood}" viewBox="0 0 100 100" style="--t:${TINT[char]}" aria-hidden="true"><path fill="${TINT[char]}" d="${body}"/>
-    <g class="eyes">${eyes.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${char === 2 ? ink : "#fff"}"/><circle class="pu" cx="${x}" cy="${y}" r="${r * 0.55}" fill="${char === 2 ? "#fff" : ink}"/>`).join("")}</g>
+  const [body, eyes, [mx, my], extra = []] = BODY[char]; const ink = "#0c0c0a";
+  return `<svg class="guy m-${mood}" viewBox="0 0 100 100" style="--t:${TINT[char]}" aria-hidden="true"><path fill="${TINT[char]}" d="${body}"/>${extra.map(([color, d]) => `<path fill="${color}" d="${d}"/>`).join("")}
+    <g class="eyes">${eyes.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle class="pu" cx="${x}" cy="${y}" r="${r * 0.55}" fill="${ink}"/>`).join("")}</g>
     <g class="lids">${eyes.map(([x, y, r]) => `<path d="M${x - r} ${y}q${r} ${-r * 1.3} ${2 * r} 0" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round"/>`).join("")}</g>
     <g transform="translate(${mx} ${my})" fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path class="mo calm" d="M-10 0H10"/><path class="mo happy" d="M-13-3Q0 12 13-3"/><path class="mo worry" d="M-14 3q5-8 9.3 0t9.3 0 9.3 0"/><path class="mo shout" fill="${ink}" d="M-9 0a9 10 0 1 0 18 0 9 10 0 1 0-18 0z"/><path class="mo win" fill="${ink}" d="M-15-5H15Q13 13 0 13T-15-5z"/></g></svg>`;
 }

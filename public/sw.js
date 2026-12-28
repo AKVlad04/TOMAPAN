@@ -1,11 +1,15 @@
 // Ține pe telefon doar fișierele aplicației. VERSION e pus în față de Worker (src/index.js) și se schimbă la fiecare publicare.
 const CACHE = `tomapan-${VERSION}`;
 const FILES = [
-  "/", "/styles.css", "/manifest.webmanifest",
-  "/app.js", "/art.js", "/net.js", "/pwa.js", "/react.js", "/reveal.js", "/social.js", "/stats.js", "/ui.js", "/shared/rules.js",
+  "/", "/styles.css", "/arcade.css", "/manifest.webmanifest",
+  "/app.js", "/arcade.js", "/art.js", "/flat.js", "/guy3d.js", "/net.js", "/pwa.js", "/reveal.js", "/social.js", "/stats.js", "/ui.js",
+  "/games/classic.js", "/shared/games.js", "/shared/rules.js", "/img/char/all.webp",
   "/fonts/archivo-latin-standard-normal.woff2", "/fonts/archivo-latin-ext-standard-normal.woff2",
   "/icons/favicon.svg", "/icons/favicon-48.png", "/icons/icon-192.png", "/icons/apple-touch-icon.png",
 ];
+
+// Randările vin doar când apar pe ecran și rămân între versiuni: o imagine schimbată primește un nume nou.
+const IMAGES = "tomapan-img";
 
 // Toate fișierele unei versiuni vin împreună; dacă unul lipsește, rămâne versiunea veche.
 self.addEventListener("install", (e) => e.waitUntil(
@@ -13,7 +17,7 @@ self.addEventListener("install", (e) => e.waitUntil(
 ));
 
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
-  for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+  for (const key of await caches.keys()) if (key !== CACHE && key !== IMAGES) await caches.delete(key);
   await self.clients.claim();
 })()));
 
@@ -23,6 +27,16 @@ self.addEventListener("message", (e) => { if (e.data === "update") self.skipWait
 // Ce nu e în listă (API, conturi, camere, QR) trece direct la rețea și nu se salvează niciodată.
 self.addEventListener("fetch", (e) => {
   const { origin, pathname } = new URL(e.request.url);
-  if (e.request.method !== "GET" || origin !== location.origin || !FILES.includes(pathname)) return;
+  if (e.request.method !== "GET" || origin !== location.origin) return;
+  if (pathname.startsWith("/img/") && !FILES.includes(pathname)) return e.respondWith(image(e.request));
+  if (!FILES.includes(pathname)) return;
   e.respondWith(caches.open(CACHE).then((cache) => cache.match(pathname)).then((hit) => hit ?? fetch(e.request)));
 });
+
+async function image(request) {
+  const cache = await caches.open(IMAGES), hit = await cache.match(request.url);
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (res.ok) await cache.put(request.url, res.clone()).catch(() => { /* fără loc pe telefon: imaginea se vede oricum */ });
+  return res;
+}

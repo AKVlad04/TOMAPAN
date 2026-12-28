@@ -5,8 +5,9 @@ import { hashPassword, verifyPassword } from "./password.js";
 import { INVITE_MS, Social } from "./hub.js";
 import { saveGame } from "./history.js";
 import { saveReport } from "./reports.js";
-import { active, byId, command, conclude, createRoom, isExpired, join, nextWake, publicState, reportOf, setOffline, tick } from "./game.js";
+import { active, byId, command, conclude, createRoom, isExpired, join, nextWake, privateState, publicState, reportOf, setOffline, tick } from "./game.js";
 import { MAX_PLAYERS, REACTIONS } from "../public/shared/rules.js";
+import { playable } from "../public/shared/games.js";
 
 export { Social };
 
@@ -28,10 +29,13 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/rooms" && request.method === "POST") {
+      // Fără joc, camera îl așteaptă din lobby; aplicațiile dinainte de alegerea jocului nu trimit nimic și joacă Clasic.
+      const { mode = "classic" } = (await request.json().catch(() => null)) ?? {};
+      if (mode !== null && !playable(mode)) return new Response("Jocul ăsta vine în curând.", { status: 400 });
       for (let i = 0; i < 5; i++) {
         const bytes = crypto.getRandomValues(new Uint8Array(6));
         const code = [...bytes].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
-        if (await env.ROOMS.getByName(code).create(code)) return Response.json({ code });
+        if (await env.ROOMS.getByName(code).create(code, mode)) return Response.json({ code });
       }
       return new Response("Încearcă din nou.", { status: 503 });
     }
@@ -69,6 +73,9 @@ export default {
   },
 };
 
+/** Aplicațiile instalate înainte de M7.2 știu doar primele zece personaje și s-ar opri la restul. De scos după ce se actualizează toate. */
+const legacy = (state) => JSON.parse(JSON.stringify(state, (key, value) => (key === "char" ? value % 10 : value)));
+
 /** O cameră = un Durable Object. Aici sunt doar conexiunile, salvarea și alarma; regulile sunt în game.js. */
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -79,14 +86,17 @@ export class Room extends DurableObject {
       this.alarmAt = await ctx.storage.getAlarm();
       this.unsaved = await ctx.storage.list({ prefix: "game:" }); // partide încheiate, până confirmă D1; trăiesc și după cameră
       this.retryAt = 0;
-      if (this.room) this.room.saves ??= []; // cameră deschisă înainte de istoric
+      if (this.room) {
+        this.room.saves ??= []; // cameră deschisă înainte de istoric
+        if (this.room.mode === undefined) this.room.mode = "classic"; // și înainte de alegerea jocului
+      }
       if (this.room && this.syncPresence()) this.commit();
     });
   }
 
-  create(code) {
+  create(code, mode) {
     if (this.room) return false;
-    this.room = createRoom(code, Date.now());
+    this.room = createRoom(code, Date.now(), mode);
     this.commit();
     return true;
   }
@@ -122,8 +132,8 @@ export class Room extends DurableObject {
         other.serializeAttachment({ at: now });
         other.close(REPLACED, "Jocul a fost deschis în altă filă.");
       }
-      ws.serializeAttachment({ id: res.id, at: now, address });
-      this.send(ws, { t: "welcome", id: res.id, seq: this.room.seq, answers: this.room.answers[res.id] || {} });
+      ws.serializeAttachment({ id: res.id, at: now, address, v: msg.v });
+      this.send(ws, { t: "welcome", id: res.id, seq: this.room.seq, answers: this.room.answers?.[res.id] || {} });
       return this.commit();
     }
 
@@ -194,7 +204,7 @@ export class Room extends DurableObject {
     let state = "offline";
     try {
       state = await this.env.SOCIAL.getByName("all").invite({ id: from.user, name: from.name, char: from.char }, user,
-        { code: room.code, players: active(room).length, max: MAX_PLAYERS, settings: room.settings });
+        { code: room.code, players: active(room).length, max: MAX_PLAYERS, mode: room.mode, settings: room.settings });
     } catch (e) { console.error("Invitația nu a plecat:", e); }
     if (state !== "sent") delete invites[user];
     if (this.room) this.commit(false);
@@ -258,8 +268,8 @@ export class Room extends DurableObject {
     if (!broadcast) return;
     const state = publicState(this.room, Date.now());
     for (const ws of this.ctx.getWebSockets()) {
-      const { id } = ws.deserializeAttachment();
-      if (id) this.send(ws, { ...state, voted: id in this.room.ballots });
+      const { id, v } = ws.deserializeAttachment();
+      if (id) this.send(ws, { ...(v ? state : legacy(state)), ...privateState(this.room, id) });
     }
   }
 

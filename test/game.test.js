@@ -8,6 +8,8 @@ import { check } from "../src/validation.js";
 import { saveReport } from "../src/reports.js";
 import { database } from "./database.js";
 import { revealMs, stopRule } from "../public/shared/rules.js";
+import { GAMES, playable } from "../public/shared/games.js";
+import { ENGINES } from "../src/games/index.js";
 
 const token = (n) => String(n).padStart(20, "x");
 const seven = (v) => Object.fromEntries(["tari", "orase", "munti", "ape", "plante", "animale", "nume"].map((c) => [c, v]));
@@ -393,10 +395,34 @@ test("personajul preferat se respectă dacă e liber; în lobby se poate schimba
   assert.deepEqual(chars(), [7, 0, 1]);
   const look = (char) => command(room, "p2", { t: "look", seq: 0, look: { char } }, 1);
   assert.ok(look(7).error);
-  for (const bad of [-1, 10, 1.5, "3"]) look(bad);
+  for (const bad of [-1, 18, 1.5, "3"]) look(bad);
   assert.deepEqual(chars(), [7, 0, 1]);
-  look(4);
-  assert.deepEqual(chars(), [7, 4, 1]);
+  look(17);
+  assert.deepEqual(chars(), [7, 17, 1]);
+});
+
+test("jocul se alege din lobby, doar de gazdă și doar dintre cele jucabile", () => {
+  const room = createRoom("ABCDEF", 0, null), say = (id, msg, now = 1) => command(room, id, { seq: room.seq, ...msg }, now);
+  join(room, token(1), "A", 0);
+  join(room, token(2), "B", 0);
+  assert.equal(publicState(room, 0).mode, null);
+  assert.ok(say("p1", { t: "start" }).error);
+  for (const mode of ["bomba", "zilnic", "toString", null, 3]) assert.ok(say("p1", { t: "mode", mode }).error, String(mode));
+  assert.ok(say("p2", { t: "mode", mode: "classic" }).error);
+  assert.deepEqual([room.mode, room.phase], [null, "lobby"]);
+  say("p1", { t: "mode", mode: "classic" });
+  say("p1", { t: "settings", settings: { rounds: 3 } });
+  say("p1", { t: "mode", mode: "classic" }); // același joc: regulile alese rămân
+  assert.deepEqual([publicState(room, 1).mode, room.settings.rounds], ["classic", 3]);
+  say("p1", { t: "start" });
+  assert.equal(room.phase, "starting");
+  assert.ok(say("p1", { t: "mode", mode: "classic" }).error);
+  for (const id of ["p1", "p2"]) leave(room, id, 2);
+  assert.deepEqual([room.phase, room.mode], ["lobby", "classic"]);
+});
+
+test("niciun joc din catalog fără motor nu trece drept jucabil", () => {
+  assert.deepEqual(Object.keys(GAMES).filter(playable), Object.keys(ENGINES));
 });
 
 test("parola: hash cu salt diferit, verificare corectă, username inexistent", async () => {
