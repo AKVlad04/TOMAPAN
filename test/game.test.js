@@ -407,7 +407,7 @@ test("jocul se alege din lobby, doar de gazdă și doar dintre cele jucabile", (
   join(room, token(2), "B", 0);
   assert.equal(publicState(room, 0).mode, null);
   assert.ok(say("p1", { t: "start" }).error);
-  for (const mode of ["bomba", "zilnic", "toString", null, 3]) assert.ok(say("p1", { t: "mode", mode }).error, String(mode));
+  for (const mode of ["telepatie", "zilnic", "toString", null, 3]) assert.ok(say("p1", { t: "mode", mode }).error, String(mode));
   assert.ok(say("p2", { t: "mode", mode: "classic" }).error);
   assert.deepEqual([room.mode, room.phase], [null, "lobby"]);
   say("p1", { t: "mode", mode: "classic" });

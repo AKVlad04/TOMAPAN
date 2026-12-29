@@ -7,7 +7,7 @@ import { hashPassword, verifyPassword } from "./password.js";
 import { INVITE_MS, Social } from "./hub.js";
 import { saveGame } from "./history.js";
 import { saveReport } from "./reports.js";
-import { active, byId, command, conclude, createRoom, isExpired, join, nextWake, privateState, publicState, reportOf, setOffline, tick } from "./game.js";
+import { active, byId, command, conclude, createRoom, isExpired, join, mayReact, nextWake, privateState, publicState, reportOf, setOffline, tick } from "./game.js";
 import { MAX_PLAYERS, REACTIONS, cleanName } from "../public/shared/rules.js";
 import { playable } from "../public/shared/games.js";
 import { WORDS, readWords, saveProposals } from "./words.js";
@@ -80,6 +80,10 @@ export default {
 /** Aplicațiile instalate înainte de M7.2 știu doar primele zece personaje și s-ar opri la restul. De scos după ce se actualizează toate. */
 const legacy = (state) => JSON.parse(JSON.stringify(state, (key, value) => (key === "char" ? value % 10 : value)));
 
+/** Aplicațiile dinainte de M8 știu doar Clasic, cele dinainte de M8.2 nu știu votul din Maraton, iar jocurile de eliminare au venit cu M9. La reîncărcare o primesc pe cea nouă. */
+const outdated = (mode, v = 0) => v < ({ classic: 0, fulger: 3, unic: 3, maraton: 4 }[mode] ?? (mode ? 5 : 3));
+const OUTDATED = "Închide și redeschide aplicația ca să primești jocurile noi.";
+
 /** O cameră = un Durable Object. Aici sunt doar conexiunile, salvarea și alarma; regulile sunt în game.js. */
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -130,6 +134,7 @@ export class Room extends DurableObject {
 
     if (msg.t === "join") {
       if (id || ws.joining) return;
+      if (outdated(this.room.mode, msg.v)) return ws.close(REFUSED, OUTDATED); // fără loc în cameră, altfel ar rămâne în partidă un jucător absent
       const refused = msg.v >= 4 ? RENAME : REFUSED; // aplicația veche nu știe codul care cere alt nume
       // Cine revine pe locul lui cu același nume nu mai e verificat: reconectarea nu depinde de baza de date.
       if (!this.room.players.some((p) => p.token === msg.token && p.name === cleanName(msg.name))) {
@@ -165,6 +170,8 @@ export class Room extends DurableObject {
       ws.close(1000);
     }
     if (res?.error) this.send(ws, { t: "error", message: res.error });
+    if (res?.reply) this.send(ws, res.reply);
+    if (res?.cast) for (const other of this.ctx.getWebSockets()) if (other !== ws && other.deserializeAttachment().id) this.send(other, res.cast);
     this.commit(!res?.quiet);
   }
 
@@ -202,10 +209,10 @@ export class Room extends DurableObject {
     }
   }
 
-  /** Reacțiile din lobby trec direct la toți, fără să atingă starea camerei; cele prea dese se pierd. */
+  /** Reacțiile trec direct la toți, fără să atingă starea camerei; cele prea dese se pierd. */
   react(ws, id, { r, to }, now) {
     const seat = ws.deserializeAttachment();
-    if (this.room.phase !== "lobby" || !byId(this.room, id) || !REACTIONS[r] || now - (seat.reacted ?? 0) < REACT_MS) return;
+    if (!mayReact(this.room, id) || !Object.hasOwn(REACTIONS, r) || now - (seat.reacted ?? 0) < REACT_MS) return;
     ws.serializeAttachment({ ...seat, reacted: now });
     for (const other of this.ctx.getWebSockets()) if (other.deserializeAttachment().id) this.send(other, { t: "react", id, r, to: to !== id && byId(this.room, to)?.id });
   }
@@ -288,8 +295,7 @@ export class Room extends DurableObject {
     const state = publicState(this.room, Date.now());
     for (const ws of this.ctx.getWebSockets()) {
       const { id, v } = ws.deserializeAttachment();
-      // Aplicațiile dinainte de M8 știu doar Clasic, iar cele dinainte de M8.2 nu știu votul din Maraton: la reîncărcare o primesc pe cea nouă.
-      if (id && !((v ?? 0) >= ({ classic: 0, maraton: 4 }[this.room.mode] ?? 3))) ws.close(REFUSED, "Închide și redeschide aplicația ca să primești jocurile noi.");
+      if (id && outdated(this.room.mode, v)) ws.close(REFUSED, OUTDATED);
       else if (id) this.send(ws, { ...(v ? state : legacy(state)), ...privateState(this.room, id) });
     }
   }
@@ -320,7 +326,7 @@ export class Room extends DurableObject {
     if (at === this.wordsAt) return;
     this.wordsAt = at;
     try {
-      const words = await readWords(this.env.DB, [...new Set([...room.categories, ...(room.options ?? [])])]), old = room[WORDS];
+      const words = await readWords(this.env.DB, [...new Set([...room.categories, ...(room.options ?? []), ...(room.pool ?? [])])]), old = room[WORDS];
       if (this.room !== room || at !== this.wordsAt) return;
       room[WORDS] = words;
       if (old?.version !== words.version || Object.keys(words.words).join() !== Object.keys(old.words).join()) this.ctx.storage.put("words", words);

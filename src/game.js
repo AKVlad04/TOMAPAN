@@ -68,6 +68,7 @@ export function join(room, token, rawName, now, look, user = null) {
   if (!byId(room, room.host)) room.host = player.id;
   room.activeAt = now;
   room.emptySince = null;
+  engine(room)?.back?.(room, now);
   return { id: player.id };
 }
 
@@ -85,7 +86,7 @@ export function leave(room, id, now) {
   if (!p) return;
   p.left = true; // punctajul rămâne, dacă revine în aceeași partidă
   if (!game?.keeps(room, p)) room.players = room.players.filter((x) => x !== p);
-  game?.leave(room, id);
+  game?.leave(room, id, now);
   if (room.host === id) room.host = (online(room)[0] || active(room)[0])?.id ?? null;
   if (!online(room).length) room.emptySince ??= now;
   if (active(room).length) return void game?.check(room, now);
@@ -223,4 +224,6 @@ export function publicState(room, now) {
     ...game?.view(room),
   };
 }
+/** Reacțiile se văd în lobby; în timpul partidei, doar ale celor care o privesc. */
+export const mayReact = (room, id) => Boolean(byId(room, id)) && (room.phase === "lobby" || Boolean(engine(room)?.cheers?.(room, id)));
 export const privateState = (room, id) => engine(room)?.mine(room, id);

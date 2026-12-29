@@ -29,7 +29,8 @@ export async function readStats(db, user) {
       WHERE ${COUNTED} GROUP BY g.id, r.n ORDER BY score DESC, at LIMIT 1`,
     `SELECT g.mode, COUNT(*) AS games, SUM(p.outcome = 'win') AS wins, AVG(p.score) AS average, MAX(p.score) AS record,
         SUM((SELECT COUNT(*) FROM game_answers a WHERE a.game_id = p.game_id AND a.seat = p.seat AND a.points = 10)) AS tens,
-        SUM((SELECT SUM(a.bonus) FROM game_answers a WHERE a.game_id = p.game_id AND a.seat = p.seat)) AS bonus
+        SUM((SELECT SUM(a.bonus) FROM game_answers a WHERE a.game_id = p.game_id AND a.seat = p.seat)) AS bonus,
+        SUM((SELECT COUNT(*) FROM game_rounds r WHERE r.game_id = p.game_id AND r.stopped_by = p.seat)) AS stops, SUM(p.rank <= 2) AS finals
       ${MINE} WHERE ${DONE} AND g.mode <> 'classic' GROUP BY g.mode`,
   ].map((sql) => db.prepare(sql).bind(user)));
   return summarize(...all.map((r) => r.results));
@@ -69,7 +70,7 @@ export function summarize(games, cells, [stops], contests, words, [bestRound], m
   const outcome = (o) => contests.find((c) => c.outcome === o)?.n ?? 0;
   const [won, lost, tie] = ["won", "lost", "tie"].map(outcome);
   return {
-    modes, // celelalte jocuri: { mode, games, wins, average, record, tens: răspunsuri de 10, bonus: puncte din serii }
+    modes, // celelalte jocuri: { mode, games, wins, average, record, tens: răspunsuri de 10, bonus: puncte din serii sau vieți recuperate, stops: runde încheiate sau pierdute de el, finals: ajuns între primii doi }
     games, wins: count("win"), draws: count("draw"), losses: count("loss"),
     winRate: ratio(count("win"), games.length), average: ratio(score, games.length), perRound: ratio(score, games.reduce((s, g) => s + g.rounds, 0)),
     record: games.reduce((top, g) => (!top || g.score > top.score ? g : top), null),

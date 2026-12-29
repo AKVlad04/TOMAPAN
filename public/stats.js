@@ -165,16 +165,23 @@ function style(s, char) {
 
 // ---------- celelalte jocuri ----------
 
+/** Jocurile de eliminare n-au puncte, ci: [cât pe partidă, recordul, cifra lor]. */
+const KNOCK = {
+  bomba: (m) => [[num(m.average, 1), "pase pe partidă"], [m.record, "cele mai multe"], [m.stops, m.stops === 1 ? "explozie" : "explozii"]],
+  supravietuire: (m) => [[num(m.average, 1), "runde trecute"], [m.record, "cele mai multe"], [m.bonus, m.bonus === 1 ? "balon recuperat" : "baloane recuperate"]],
+  ultimul: (m) => [[num(m.average, 1), "scaune pe partidă"], [m.record, "cele mai multe"], [m.finals, m.finals === 1 ? "finală" : "finale"]],
+};
+const LOSS = { bomba: (me, name) => (me ? "Ți-a explodat bomba" : `Bomba a explodat la ${name}`), ultimul: (me, name) => (me ? "Ai rămas fără scaun" : `Fără scaun: ${name}`) };
 /** Cifra care ține doar de jocul acela. */
 const OWN = { fulger: (m) => [m.bonus, "puncte din serii"], unic: (m) => [m.tens, "răspunsuri unice"], maraton: (m) => [m.tens, "răspunsuri unice"] };
 const others = ({ modes, games }) => (modes.length ? `<div class="alte"><h2>Celelalte jocuri</h2>${games.length ? '<p class="hush">Cifrele de mai sus, performanța și stilul sunt doar din Clasic.</p>' : ""}<ul>${modes.map((m) => {
   const [n, text] = OWN[m.mode]?.(m) ?? [m.record, "record"];
-  return `<li><h3>${modeOf(m)}<small>${many(m.wins, "o victorie", "victorii")} din ${many(m.games, "o partidă", "partide")}</small></h3>${[[num(m.average, 0), "pe partidă"], [m.record, "record"], [n, text]].map(([v, l]) => `<p><b>${v}</b><span>${l}</span></p>`).join("")}</li>`;
+  return `<li><h3>${modeOf(m)}<small>${many(m.wins, "o victorie", "victorii")} din ${many(m.games, "o partidă", "partide")}</small></h3>${(KNOCK[m.mode]?.(m) ?? [[num(m.average, 0), "pe partidă"], [m.record, "record"], [n, text]]).map(([v, l]) => `<p><b>${v}</b><span>${l}</span></p>`).join("")}</li>`;
 }).join("")}</ul></div>` : "");
 
 // ---------- istoric ----------
 
-const row = (g) => `<li><button data-game="${g.id}" class="${g.outcome ?? "gone"}"><b class="pos" aria-label="${place(g)}">${g.rank ?? "–"}</b><span class="t"><em>${when(g.at)}</em><small>${rounds(g.rounds)}, ${modeOf(g)}${g.outcome ? "" : ", neclasată"}</small><span class="heads">${g.players.map((p) => `<i>${guy(p.char, p.seat === g.seat ? FACE[g.outcome] ?? "calm" : "calm")}<span>${p.seat === g.seat ? "Tu" : esc(p.name)}</span></i>`).join("")}</span></span><strong>${g.score}</strong></button></li>`;
+const row = (g) => `<li><button data-game="${g.id}" class="${g.outcome ?? "gone"}"><b class="pos" aria-label="${place(g)}">${g.rank ?? "–"}</b><span class="t"><em>${when(g.at)}</em><small>${rounds(g.rounds)}, ${modeOf(g)}${g.outcome ? "" : ", neclasată"}</small><span class="heads">${g.players.map((p) => `<i>${guy(p.char, p.seat === g.seat ? FACE[g.outcome] ?? "calm" : "calm")}<span>${p.seat === g.seat ? "Tu" : esc(p.name)}</span></i>`).join("")}</span></span><strong>${KNOCK[g.mode] ? "" : g.score}</strong></button></li>`;
 const history = () => `<ul class="past">${list.games.map(row).join("")}</ul>${list.more ? '<button class="older">Partide mai vechi</button>' : ""}`;
 
 // ---------- fără partide ----------
@@ -258,26 +265,26 @@ export const statsScreens = ({ api, show, user, top, greet, pager, play }) => ({
     ctx.el.innerHTML = `${top("Partida", 'data-view="stats"')}<div class="view"><div class="load" role="status">${guy(char, "calm")}<p>Deschid partida</p></div></div>`;
     const paint = (g) => {
       const nameOf = (p) => (p.seat === g.me ? "Tu" : esc(p.name)), by = (seat) => g.players.find((p) => p.seat === seat);
-      const best = Math.max(1, ...g.players.map((p) => p.score)), ranked = g.players.filter((p) => p.outcome), winners = ranked.filter((p) => p.rank === 1);
+      const knock = Boolean(KNOCK[g.mode]), best = Math.max(1, ...g.players.map((p) => p.score)), ranked = g.players.filter((p) => p.outcome), winners = ranked.filter((p) => p.rank === 1);
       const title = !ranked.length ? "Fără clasament" : winners.length > 1 ? "Egalitate" : winners[0].seat === g.me ? "Ai câștigat" : `Câștigă ${esc(winners[0].name)}`;
       const final = `<section class="scroll"><h2>${title}</h2><p class="hush">${rounds(g.rounds.length)}, ${modeOf(g)}</p><ol class="run in" style="--n:${g.players.length}">${g.players.map((p) => `<li class="${p.outcome ? "" : "off"}" style="--w:${p.score / best};--w0:0;--from:0;--t:${TINT[p.char]}"><div class="lane"><span><em>${p.rank ? `${p.rank}. ` : ""}${nameOf(p)}</em></span></div><div class="rider">${guy(p.char, p.rank === 1 ? "win" : p.outcome ? "calm" : "worry")}</div><b>${p.score}</b>${p.outcome || !ranked.length ? "" : "<small>a ieșit</small>"}</li>`).join("")}</ol></section>`;
       // La Fulger runda are câte o literă de categorie, la Maraton niciuna.
-      const letterAt = (r, cat) => (r.letter.length > 1 ? r.letter[CATEGORIES.findIndex((c) => c.id === cat)] : r.letter), signOf = (r) => (r.letter.length === 1 ? r.letter : r.n);
+      const letterAt = (r, cat) => (r.letter.length > 1 ? r.letter[CATEGORIES.findIndex((c) => c.id === cat)] : r.letter), signOf = (r) => (r.letter.length === 1 && !knock ? r.letter : r.n);
       const answer = (r, cat, contest) => (a) => {
         const p = by(a.seat), voted = a.status === "valid" && (a.points || g.mode !== "classic") ? null : contest(a); // votul despre o formă greșită nu privește forma din dicționar
         const note = voted ? { accepted: "Acceptat prin vot", rejected: "Respins prin vot", tie: "Vot la egalitate" }[voted.verdict]
-          : { corrected: `Corectat: ${a.name}`, unknown: "Nu e în dicționar", provisional: "Trecut necontestat", invalid: letterAt(r, cat) ? `Nu se potrivește la ${letterAt(r, cat)}` : "Nu se potrivește" }[a.status] ?? (a.status === "valid" && !a.points ? (g.mode === "maraton" ? "Repetat" : g.mode === "unic" ? "Scris și de altcineva" : "") : "");
-        return `<li class="p${a.points}${a.seat === g.me ? " mine" : ""}${a.status === "empty" ? " blank" : ""}">${guy(p.char, a.points >= 10 ? "win" : a.points ? "happy" : "worry")}<span class="t"><small>${nameOf(p)}</small><em>${esc(a.value) || "nimic"}</em>${note ? `<small class="v${voted ? " vote" : ""}">${esc(note)}</small>` : ""}</span><b>${a.points}${a.bonus ? `<i class="foc">+${a.bonus}</i>` : ""}</b></li>`;
+          : { corrected: `Corectat: ${a.name}`, unknown: "Nu e în dicționar", empty: knock ? "Fără răspuns la timp" : "", provisional: "Trecut necontestat", invalid: letterAt(r, cat) ? `Nu se potrivește la ${letterAt(r, cat)}` : "Nu se potrivește" }[a.status] ?? (a.status === "valid" && !a.points ? (g.mode === "maraton" ? "Repetat" : g.mode === "unic" ? "Scris și de altcineva" : "") : "");
+        return `<li class="p${a.points}${a.seat === g.me ? " mine" : ""}${a.status === "empty" ? " blank" : ""}">${guy(p.char, a.points >= 10 ? "win" : a.points ? "happy" : "worry")}<span class="t"><small>${nameOf(p)}</small><em>${esc(a.value) || "nimic"}</em>${note ? `<small class="v${voted ? " vote" : ""}">${esc(note)}</small>` : ""}</span><b>${knock ? "" : a.points}${a.bonus ? `<i class="foc">+${a.bonus}</i>` : ""}</b></li>`;
       };
       const round = (r) => {
         const answers = g.answers.filter((a) => a.n === r.n), sum = (seat) => answers.reduce((s, a) => s + (a.seat === seat ? a.points + a.bonus : 0), 0);
         const present = g.players.filter((p) => answers.some((a) => a.seat === p.seat)).map((p) => ({ ...p, sum: sum(p.seat) })).sort((a, b) => b.sum - a.sum);
         const stop = r.stop && by(r.stop);
-        return `<section class="scroll"><header class="rh"><b>${signOf(r)}</b><p><strong>Runda ${r.n} din ${g.rounds.length}</strong><span>${stop ? (stop.seat === g.me ? "Ai apăsat STOP" : `${esc(stop.name)} a apăsat STOP`) : "Până la expirarea timpului"}</span></p></header>
+        return `<section class="scroll"><header class="rh"><b>${signOf(r)}</b><p><strong>Runda ${r.n} din ${g.rounds.length}</strong><span>${knock ? (stop ? LOSS[g.mode](stop.seat === g.me, esc(stop.name)) : g.mode === "supravietuire" ? "Au răspuns toți deodată" : "Nimeni n-a pierdut") : stop ? (stop.seat === g.me ? "Ai apăsat STOP" : `${esc(stop.name)} a apăsat STOP`) : "Până la expirarea timpului"}</span></p></header>
           <ul class="took">${present.map((p) => `<li>${guy(p.char, p.sum === present[0].sum && p.sum ? "win" : "calm")}<b>${p.sum}</b><span>${nameOf(p)}</span></li>`).join("")}</ul>
           ${[...CATEGORIES, ...g.cats, ...LIBRARY.filter((c) => !CATEGORIES.some((x) => x.id === c.id) && !g.cats.some((x) => x.id === c.id))].map(({ id, label, art }) => {
             const rows = answers.filter((a) => a.cat === id), contest = (a) => g.contests.find((c) => c.n === r.n && c.cat === id && c.key === a.key);
-            return rows.length ? `<h3><span class="tile">${ICON[id] ?? `<img src="/img/obj/${art}.webp" alt="">`}</span>${label}${r.letter.length > 1 ? ` cu ${letterAt(r, id)}` : ""}</h3><ul class="versus">${rows.map(answer(r, id, contest)).join("")}</ul>` : "";
+            return rows.length ? `<h3><span class="tile">${ICON[id] ?? `<img src="/img/obj/${art}.webp" alt="">`}</span>${label}${r.letter.length > 1 || (knock && r.letter) ? ` cu ${letterAt(r, id)}` : ""}</h3><ul class="versus">${rows.map(answer(r, id, contest)).join("")}</ul>` : "";
           }).join("")}</section>`;
       };
       ctx.$(".top h1").textContent = when(g.at, { long: true });

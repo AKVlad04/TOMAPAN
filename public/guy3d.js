@@ -25,9 +25,11 @@ const PEOPLE = [
 ];
 /** Cadrele unei foi, 4 pe rând; varianta mare le are doar pe primele opt. */
 const FRAMES = ["happy", "blink", "calm", "shout", "worry", "win", "hide", "peek", "sleep", "mad", "waveA", "waveB", "clapA", "clapB"];
+/** Cadrele de acțiune din jocurile de eliminare, în foaia lor, char/NN-act.webp: ține bomba sau sforile, e plin de funingine, aleargă, stă jos. */
+const ACT = ["tine", "tineGrija", "tinePanica", "funingine", "panica", "fugaA", "fugaB", "sede", "sedeCalm", "trist"];
 const COMMON = ["happy", "blink", "win"]; // cadrele din foaia comună, char/all.webp: câte trei de personaj, 9 pe rând
-const NEAREST = { hide: "blink", sleep: "blink", waveA: "win", waveB: "win", clapA: "win", clapB: "win" }; // cât se încarcă foaia; restul seamănă cu happy
-const CLOSED = ["blink", "win", "hide", "sleep", "waveA", "waveB", "clapA", "clapB"];
+const NEAREST = { hide: "blink", sleep: "blink", waveA: "win", waveB: "win", clapA: "win", clapB: "win", sede: "win" }; // cât se încarcă foaia; restul seamănă cu happy
+const CLOSED = ["blink", "win", "hide", "sleep", "waveA", "waveB", "clapA", "clapB", "sede"];
 
 const live = new Set();
 const ready = new Set(), asked = new Set(); // foile încărcate și cele cerute
@@ -40,12 +42,16 @@ function want(url) {
   img.src = url;
 }
 
+const sheetOf = (c, kind = "") => `/img/char/${String(c).padStart(2, "0")}${kind}.webp`;
+/** Aduce din timp foile de care va avea nevoie o partidă. */
+export const stock = (c) => { want(sheetOf(c)); want(sheetOf(c, "-act")); };
+
 /** Arată cadrul `m`, din cea mai bună foaie sosită deja. */
 function frame(g, m) {
-  const c = Number(g.dataset.c), k = FRAMES.indexOf(m), big = g.dataset.size === "big" && k < 8, url = `/img/char/${String(c).padStart(2, "0")}${big ? "-big" : ""}.webp`;
+  const c = Number(g.dataset.c), act = ACT.indexOf(m), k = act < 0 ? FRAMES.indexOf(m) : act, big = act < 0 && g.dataset.size === "big" && k < 8, url = sheetOf(c, act >= 0 ? "-act" : big ? "-big" : ""), rows = act >= 0 ? 3 : big ? 2 : 4;
   g.now = m;
   g.waits = null;
-  let shown = m, src = url, at = [(k % 4) / 3, (k >> 2) / (big ? 1 : 3)], size = big ? "400% 200%" : "400% 400%";
+  let shown = m, src = url, at = [(k % 4) / 3, (k >> 2) / (rows - 1)], size = `400% ${rows * 100}%`;
   if (!ready.has(url)) {
     if (g.dataset.size || !COMMON.includes(m)) { g.waits = url; want(url); }
     shown = COMMON.includes(m) ? m : NEAREST[m] ?? "happy";
@@ -93,7 +99,8 @@ const awake = () => [...live].filter((g) => !g.busy && !g.classList.contains("in
 let following = false;
 if (!calm) (function clock() {
   setTimeout(() => {
-    const list = document.hidden ? [] : awake(), g = list[Math.floor(Math.random() * list.length)];
+    const list = document.hidden ? [] : awake().filter((g) => !ACT.includes(g.now)), // clipitul n-are cadru cu brațele în acțiune
+      g = list[Math.floor(Math.random() * list.length)];
     if (g) {
       face(g, "blink", 120);
       if (Math.random() < 0.3 && !following) { glance(g, Math.random() * 1.6 - 0.8, Math.random() * 0.8 - 0.4); setTimeout(() => back(g), 1100); }

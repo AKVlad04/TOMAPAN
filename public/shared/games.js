@@ -1,7 +1,11 @@
 // Catalogul jocurilor, comun serverului și interfeței: ce scrie pe prezentare, câți jucători și ce se poate configura.
 // Un joc devine jucabil când primește `settings` aici, un motor în src/games/ și ecrane în public/games/.
 import { DOMAINS } from "./categories.js";
+import { FIELDS } from "./knockout.js";
 import { CATEGORIES, SETTINGS } from "./rules.js";
+
+/** Domeniile scoase de gazdă, la jocurile de eliminare. */
+const OPEN = { options: FIELDS, many: true, default: [] };
 
 export const GAMES = {
   classic: {
@@ -50,13 +54,45 @@ export const GAMES = {
       "La final, fiecare poate pune la vot cel mult trei răspunsuri pe rundă.",
     ],
   },
-  bomba: { name: "Bomba", short: "Răspunde și pasează bomba.", long: "Ai bomba în mână și fitilul arde. Scrii un răspuns bun și o arunci la următorul.", players: [3, 10], minutes: 5, rules: ["Bomba sare la alt jucător după fiecare răspuns valid.", "Nimeni nu știe cât mai arde fitilul.", "Cui îi explodează în mână pierde o viață."] },
+  bomba: {
+    name: "Bomba", short: "Răspunde și pasează bomba.", players: [2, 10], minutes: 6,
+    settings: { without: OPEN, lives: { options: [1, 2, 3, 4, 5], default: 3 } },
+    long: "Ai bomba în mână și fitilul arde. Scrii un răspuns bun din categorie și o arunci altcuiva.",
+    rules: [
+      "Votați categoria. Bomba pornește la un jucător ales la întâmplare.",
+      "Un răspuns corect o trimite mai departe. Dacă greșești sau răspunsul s-a mai dat, rămâne la tine și încerci din nou.",
+      "Fitilul ține între 20 și 45 de secunde. Cât mai are vezi doar după lungimea lui.",
+      "Cine prinde bomba are măcar două secunde. Dacă fitilul se termină atunci, un răspuns bun o dezamorsează.",
+      "Cui îi explodează în mână pierde o viață. Ultimul cu vieți câștigă.",
+    ],
+  },
+  supravietuire: {
+    name: "Supraviețuire", short: "Trei baloane. Timpul tot scade.", players: [2, 10], minutes: 5,
+    settings: { without: OPEN },
+    long: "Plutești ținut de trei baloane. Răspundeți toți deodată, iar timpul scade de la o rundă la alta.",
+    rules: [
+      "Zece secunde în prima rundă, apoi cu una mai puțin, până la patru. Mai târziu apar și litere.",
+      "Orice răspuns bun te salvează, chiar dacă l-au dat și alții. Dacă greșești, mai încerci până expiră timpul.",
+      "Fără răspuns bun, se sparge un balon.",
+      "Cinci răspunsuri bune la rând aduc un balon înapoi, dar niciodată mai mult de trei.",
+      "Dacă rămâneți toți deodată fără baloane, câștigă primul care răspunde bine.",
+    ],
+  },
+  ultimul: {
+    name: "Ultimul rămas", short: "Scaune muzicale cu răspunsuri.", players: [2, 10], minutes: 6,
+    settings: { without: OPEN },
+    long: "Mereu e un scaun mai puțin decât jucători. Un răspuns bun, pe care nu l-a mai dat nimeni, îți prinde unul.",
+    rules: [
+      "Primiți toți aceeași categorie și aveți cel mult 15 secunde.",
+      "Un răspuns dat deja de altcineva e ocupat, chiar și sub alt nume. Încerci imediat altul.",
+      "Cine rămâne singur în picioare iese. Dacă rămân mai mulți, se departajează între ei la altă categorie.",
+      "Finala se joacă în doi, pe un scaun de aur: câștigă primul cu două confruntări.",
+    ],
+  },
   telepatie: { name: "Telepatie", short: "Scrie ce scriu și ceilalți.", long: "Nu cauți răspunsul bun, cauți răspunsul la care se gândește toată lumea.", players: [3, 10], minutes: 5, rules: ["Toți văd aceeași categorie.", "Primești câte un punct pentru fiecare om cu același răspuns.", "Fără semne pe sub masă."] },
-  supravietuire: { name: "Supraviețuire", short: "Trei vieți. Ultimul rămas câștigă.", long: "Fiecare răspuns greșit sau lipsă te costă o inimă. Ai trei.", players: [2, 10], minutes: 7, rules: ["Pornești cu trei inimi.", "Timpul scade la fiecare rundă.", "Cine rămâne fără inimi trece pe margine."] },
   lant: { name: "Lanț", short: "Ultima literă devine prima.", long: "Fiecare cuvânt începe cu litera la care s-a terminat cel dinainte.", players: [2, 8], minutes: 4, rules: ["Cuvintele nu se repetă.", "Lanțul rupt costă un punct.", "Lanțul lung dă bonus."] },
   alfabet: { name: "Cucerește alfabetul", short: "Capturează litere.", long: "Fiecare literă are un stăpân: cine dă răspunsul cel mai bun pe ea.", players: [2, 6], minutes: 8, rules: ["Alegi litera pe care ataci.", "Litera câștigată rămâne a ta până o ia altul.", "La final numeri literele."] },
   licitatie: { name: "Licitația", short: "Promite câte răspunsuri poți da.", long: "Licitezi câte răspunsuri poți scrie. Cine promite cel mai mult trebuie să se și țină de cuvânt.", players: [3, 8], minutes: 6, rules: ["Licitația crește din unu în unu.", "Câștigătorul scrie singur.", "Promisiunea neținută dă puncte celorlalți."] },
-  ultimul: { name: "Ultimul rămas", short: "Unul iese la fiecare rundă.", long: "La fiecare rundă dispare un scaun. Cel mai lent rămâne în picioare.", players: [4, 10], minutes: 6, rules: ["Cel mai lent iese.", "Cei ieșiți pot vota.", "Finala se joacă în doi."] },
   ghiceste: { name: "Ghicește", short: "Descoperă cuvântul din indicii.", long: "Indiciile apar pe rând. Cu cât ghicești mai devreme, cu atât iei mai mult.", players: [2, 10], minutes: 5, rules: ["Cinci indicii, de la vag la evident.", "O singură încercare pe indiciu.", "Punctele scad cu fiecare indiciu."] },
 };
 

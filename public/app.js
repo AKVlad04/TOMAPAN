@@ -13,9 +13,12 @@ import * as classic from "./games/classic.js";
 import * as fulger from "./games/fulger.js";
 import * as unic from "./games/unic.js";
 import * as maraton from "./games/maraton.js";
+import * as bomba from "./games/bomba.js";
+import * as supravietuire from "./games/supravietuire.js";
+import * as ultimul from "./games/ultimul.js";
 
 /** Interfața fiecărui joc jucabil: `create(kit)` face ecranele partidei, `OPTIONS` și `summary` descriu regulile alese de gazdă. */
-const UI = { classic, fulger, unic, maraton };
+const UI = { classic, fulger, unic, maraton, bomba, supravietuire, ultimul };
 
 let net = null;
 let me = null;
@@ -195,7 +198,7 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 4, token, name: myself().name, look: user ? { char: user.char } : look },
+    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 5, token, name: myself().name, look: user ? { char: user.char } : look },
     onMessage,
     onOnline: (ok) => {
       lost = !ok && Boolean(state);
@@ -290,7 +293,7 @@ function turn(old, now, done) {
     if (morph(old.el, now.el, $(`[data-band="${card}"]`, list), $(".coperta", cover), COLOR[card], opening, done)) return true;
   }
   // Categoria votată devine planșa rundei.
-  const won = old.name === "choose" && now.name === "marathon" && $(".castiga", old.el);
+  const won = old.name === "choose" && ["marathon", "arena"].includes(now.name) && $(".castiga", old.el);
   if (won && morph(old.el, now.el, won, $(".plansa", now.el), won.style.getPropertyValue("--c"), true, done)) return true;
   // După nume se merge mai departe, chiar dacă ecranul următor stă, de obicei, mai sus.
   const onward = old.id === "name:" && ["lobby", "wait"].includes(now.name);

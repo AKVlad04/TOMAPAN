@@ -134,3 +134,11 @@ export function checkFree(category, value, accepted = [], extra) {
   const entity = correct(index, key);
   return entity ? { status: "corrected", ...entity, letter } : { status: "unknown", id, letter };
 }
+
+/** Un răspuns judecat pe loc, în jocurile de eliminare. Cu literă, la categoriile din bibliotecă forma scrisă trebuie să înceapă cu ea. */
+export function checkNow(category, letter, value, extra) {
+  if (!letter) return checkFree(category, value, [], extra);
+  if (isOriginal(category)) return check(category, letter, value, [], extra);
+  const c = checkFree(category, value, [], extra), text = normalize(value);
+  return c.status === "empty" || [text, stripPrefix(category, text), short(text)].some((s) => s.startsWith(letter.toLowerCase())) ? c : { status: "invalid", id: `!${c.id}` };
+}
