@@ -11,6 +11,7 @@ export const OPTIONS = { without: WITHOUT };
 export const summary = summaryOf(OPTIONS);
 
 const STILL = 1200;
+const SPREAD = 0.62; // cât se întind baloanele de la mijlocul personajului, în lățimi: cele de la margine rămân în ecran
 /** Baloanele, în lățimi de personaj: centrul, vârful și înclinarea; sforile coboară până în mâini. */
 const TIED = [[0.25, 0.13, -13], [0.75, 0.13, 13], [0.5, 0, 0]], HAND = [[33, 67, 62], 63], UP = [[9, 91, 91], 73]; // mâinile, când se ține de sfori și când sărbătorește
 
@@ -37,7 +38,7 @@ function scene(stage) {
     w = size;
     field.style.setProperty("--w", `${w}px`);
     ids.forEach((id, k) => {
-      const s = seats.get(id), r = Math.floor(k / per), inRow = r === rows - 1 ? n - per * r : per, x = (W / inRow) * ((k % per) + 0.5), room = H / rows, high = w * 1.4 + 24;
+      const s = seats.get(id), r = Math.floor(k / per), inRow = r === rows - 1 ? n - per * r : per, edge = Math.max(W / inRow / 2, w * SPREAD), x = inRow > 1 ? edge + ((W - 2 * edge) * (k % per)) / (inRow - 1) : W / 2, room = H / rows, high = w * 1.4 + 24;
       const y = room * r + (room - high) * 0.32 + (HEARTS.most - Math.max(s.lives, 0)) * w * 0.07 + (k % 2 ? w * 0.05 : 0);
       s.el.style.transform = `translate(${x - w / 2}px, ${y}px)`;
     });
