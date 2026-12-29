@@ -23,7 +23,10 @@ const PREFIXES = {
   orase: /^(orasul|municipiul|statiunea) /,
   munti: /^(muntii|munti|muntele|munte|masivul|varful|varf|lantul|vulcanul|mount) /,
   ape: /^(lacul de acumulare|raul|rau|fluviul|fluviu|lacul|lacurile|lac|marea|oceanul|ocean|cascada|golful|stramtoarea|canalul|paraul|lake) /,
+  insule: /^(insula|insulele) /, judete: /^(judetul|judet) /, limbi: /^(limba) /, "genuri-muzicale": /^(muzica) /, copaci: /^(pomul|copacul|arborele) /,
 };
+for (const c of ["orase-ro", "orase-europa", "capitale", "statiuni"]) PREFIXES[c] = PREFIXES.orase;
+PREFIXES.rauri = PREFIXES.ape;
 
 /** Elimină termenul geografic generic: „marea neagra” → „neagra”. „varful cu dor” rămâne: „cu dor” nu e un nume. */
 export function stripPrefix(category, text) {

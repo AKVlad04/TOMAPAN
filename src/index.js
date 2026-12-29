@@ -1,13 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 import { renderSVG } from "uqr";
 import { accounts, accountOf, addressOf } from "./accounts.js";
+import { browse, clash, find, sizes } from "./library.js";
+import { nameRefusal } from "./names.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { INVITE_MS, Social } from "./hub.js";
 import { saveGame } from "./history.js";
 import { saveReport } from "./reports.js";
 import { active, byId, command, conclude, createRoom, isExpired, join, nextWake, privateState, publicState, reportOf, setOffline, tick } from "./game.js";
-import { MAX_PLAYERS, REACTIONS } from "../public/shared/rules.js";
+import { MAX_PLAYERS, REACTIONS, cleanName } from "../public/shared/rules.js";
 import { playable } from "../public/shared/games.js";
+import { WORDS, readWords, saveProposals } from "./words.js";
 
 export { Social };
 
@@ -22,6 +25,7 @@ const REPORTS = [40, 3600_000]; // raportări pe oră de la o adresă; prietenii
 
 // Coduri de închidere după care clientul nu mai încearcă reconectarea.
 const REFUSED = 4003;
+const RENAME = 4005; // numele nu e disponibil: aplicația cere altul
 const GONE = 4004;
 const REPLACED = 4001;
 
@@ -89,6 +93,7 @@ export class Room extends DurableObject {
       if (this.room) {
         this.room.saves ??= []; // cameră deschisă înainte de istoric
         if (this.room.mode === undefined) this.room.mode = "classic"; // și înainte de alegerea jocului
+        this.room[WORDS] = await ctx.storage.get("words");
       }
       if (this.room && this.syncPresence()) this.commit();
     });
@@ -110,7 +115,7 @@ export class Room extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(ws, data) {
+  async webSocketMessage(ws, data) {
     if (!this.room) return ws.close(GONE, "Camera a expirat.");
     let msg;
     try {
@@ -124,9 +129,22 @@ export class Room extends DurableObject {
     const { id, user, address } = ws.deserializeAttachment();
 
     if (msg.t === "join") {
-      if (id) return;
+      if (id || ws.joining) return;
+      const refused = msg.v >= 4 ? RENAME : REFUSED; // aplicația veche nu știe codul care cere alt nume
+      // Cine revine pe locul lui cu același nume nu mai e verificat: reconectarea nu depinde de baza de date.
+      if (!this.room.players.some((p) => p.token === msg.token && p.name === cleanName(msg.name))) {
+        ws.joining = true;
+        const refusal = await nameRefusal(this.env.DB, cleanName(msg.name), user, this.env.ADMIN_ID).catch((e) => {
+          console.error("Numele nu a putut fi verificat:", e);
+          return "Numele nu poate fi verificat acum. Încearcă din nou.";
+        });
+        ws.joining = false;
+        if (refusal) return ws.close(refused, refusal);
+        if (!this.room) return ws.close(GONE, "Camera a expirat.");
+        if (ws.readyState !== WebSocket.OPEN) return;
+      }
       const res = join(this.room, msg.token, msg.name, now, msg.look, user);
-      if (res.error) return ws.close(REFUSED, res.error);
+      if (res.error) return ws.close(res.name ? refused : REFUSED, res.error);
       for (const other of this.ctx.getWebSockets()) {
         if (other.deserializeAttachment().id !== res.id) continue;
         other.serializeAttachment({ at: now });
@@ -265,12 +283,13 @@ export class Room extends DurableObject {
     this.saveGames();
     this.schedule();
     this.saveProposals();
+    this.refreshWords();
     if (!broadcast) return;
     const state = publicState(this.room, Date.now());
     for (const ws of this.ctx.getWebSockets()) {
       const { id, v } = ws.deserializeAttachment();
-      // Aplicațiile dinainte de M8 știu doar Clasic: la reîncărcare o primesc pe cea nouă.
-      if (id && !(v >= 3) && this.room.mode !== "classic") ws.close(REFUSED, "Închide și redeschide aplicația ca să primești jocurile noi.");
+      // Aplicațiile dinainte de M8 știu doar Clasic, iar cele dinainte de M8.2 nu știu votul din Maraton: la reîncărcare o primesc pe cea nouă.
+      if (id && !((v ?? 0) >= ({ classic: 0, maraton: 4 }[this.room.mode] ?? 3))) ws.close(REFUSED, "Închide și redeschide aplicația ca să primești jocurile noi.");
       else if (id) this.send(ws, { ...(v ? state : legacy(state)), ...privateState(this.room, id) });
     }
   }
@@ -281,7 +300,7 @@ export class Room extends DurableObject {
     if (!batch.length || this.saving) return;
     this.saving = true;
     try {
-      await this.env.PROPOSALS.getByName("all").add(batch);
+      await saveProposals(this.env.DB, batch, Date.now());
       if (!this.room) return;
       this.room.proposals = this.room.proposals.filter((p) => !batch.includes(p));
       this.ctx.storage.put("room", this.room);
@@ -289,6 +308,24 @@ export class Room extends DurableObject {
       console.error("Propunerile nu au fost salvate:", e);
     } finally {
       this.saving = false;
+    }
+  }
+
+  /**
+   * Dicționarul administrat al rundei, recitit la fiecare fază nouă, pe lângă joc. Rămâne și în stocare: camera se poate trezi chiar când se dau punctele.
+   * Dacă D1 nu răspunde, runda se judecă după ce știa camera.
+   */
+  async refreshWords() {
+    const { room } = this, at = `${room.seq} ${room.phase} ${room.rerolls ?? ""}`;
+    if (at === this.wordsAt) return;
+    this.wordsAt = at;
+    try {
+      const words = await readWords(this.env.DB, [...new Set([...room.categories, ...(room.options ?? [])])]), old = room[WORDS];
+      if (this.room !== room || at !== this.wordsAt) return;
+      room[WORDS] = words;
+      if (old?.version !== words.version || Object.keys(words.words).join() !== Object.keys(old.words).join()) this.ctx.storage.put("words", words);
+    } catch (e) {
+      console.error("Dicționarul administrat nu a fost citit:", e);
     }
   }
 
@@ -349,13 +386,13 @@ export class Room extends DurableObject {
     await this.ctx.storage.deleteAlarm();
     this.alarmAt = null;
     if (!this.unsaved.size) return this.ctx.storage.deleteAll();
-    await this.ctx.storage.delete("room");
+    await this.ctx.storage.delete(["room", "words"]);
     this.saveGames();
     this.schedule();
   }
 }
 
-/** Răspunsurile acceptate prin vot, din toate camerele, în așteptarea aprobării administratorului. */
+/** Propunerile strânse înainte de M8.2; panoul le mută în D1 (admin.js), unde ajung direct toate cele noi. */
 export class Proposals extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -363,11 +400,9 @@ export class Proposals extends DurableObject {
       category TEXT, id TEXT, name TEXT, created_at INTEGER, PRIMARY KEY (category, id))`);
   }
 
-  add(list) {
-    for (const { category, id, name } of list) {
-      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO proposals VALUES (?, ?, ?, ?)", category, id, name, Date.now());
-    }
-  }
+  list() { return this.ctx.storage.sql.exec("SELECT category, id, name FROM proposals").toArray(); }
+
+  clear() { this.ctx.storage.sql.exec("DELETE FROM proposals"); }
 }
 
 /** Numără încercările pentru o cheie (adresă, cont) și calculează parolele: aici un apel are 30 s de CPU, nu 10 ms ca în Worker-ul Free. */
@@ -396,4 +431,9 @@ export class Guard extends DurableObject {
   hash(password) { return hashPassword(password); }
 
   verify(password, stored) { return verifyPassword(password, stored); }
+
+  browseWords(...args) { return browse(...args); }
+  findWord(...args) { return find(...args); }
+  clashWord(...args) { return clash(...args); }
+  sizesOf(cats) { return sizes(cats); }
 }

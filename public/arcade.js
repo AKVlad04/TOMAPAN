@@ -6,7 +6,7 @@ import { GAMES, playable } from "./shared/games.js";
 const INK = "#0c0c0a", VIOLET = "#7a4dff", BLUE = "#2f6bff", ORANGE = "#ff6a1a", LIME = "#c6ff1a", YELLOW = "#ffd21a", ROSE = "#ff5fa8", GREEN = "#10b892", RED = "#ff3b30", PINK = "#ff83c8";
 /** Culoarea și textul de pe ea: alb pe violet și albastru, negru în rest. */
 export const on = (color) => `--c:${color};${[VIOLET, BLUE].includes(color) ? "--t:#fff" : ""}`;
-const COLOR = { classic: ORANGE, fulger: VIOLET, maraton: GREEN, bomba: RED, telepatie: BLUE, unic: YELLOW, supravietuire: ROSE, lant: ORANGE, alfabet: "#a47bff", licitatie: LIME, ultimul: "#4a93ff", ghiceste: PINK };
+export const COLOR = { classic: ORANGE, fulger: VIOLET, maraton: GREEN, bomba: RED, telepatie: BLUE, unic: YELLOW, supravietuire: ROSE, lant: ORANGE, alfabet: "#a47bff", licitatie: LIME, ultimul: "#4a93ff", ghiceste: PINK };
 export const colorOf = (mode) => on(COLOR[mode]);
 /** Aceeași culoare, lizibilă pe negru. */
 export const accentOf = (mode) => ({ fulger: "#a88bff", telepatie: "#6f9bff" }[mode] ?? COLOR[mode]);
@@ -65,9 +65,8 @@ export function wipe(old, next, done, backwards) {
   run.onfinish = run.oncancel = () => { moving.style.zIndex = ""; done(); };
 }
 
-/** Banda jocului se întinde până devine coperta prezentării, împreună cu ilustrația ei; înapoi, drumul invers. False dacă nu are de unde porni. */
-export function morph(old, next, mode, opening, done) {
-  const list = opening ? old : next, card = opening ? next : old, from = $(`[data-band="${mode}"]`, list)?.closest(".banda"), cover = $(".coperta", card);
+/** Banda `from` se întinde până devine coperta `cover`, împreună cu ilustrația ei; la închidere, drumul invers. False dacă nu are de unde porni. */
+export function morph(old, next, from, cover, color, opening, done) {
   const small = from && $("img", from), big = $("img", cover);
   if (!small?.naturalWidth) return false;
   const A = app.getBoundingClientRect(), d = app.clientWidth * 0.0524;
@@ -79,7 +78,7 @@ export function morph(old, next, mode, opening, done) {
   const width = (p) => Math.min(p.w, p.h * ratio), w = width(p2), h = w / ratio;
   const spotOf = (p, e) => ({ x: p.cx - w / 2, y: p.cy - h / 2 + (getComputedStyle(e).objectPosition.endsWith("100%") ? (p.h - width(p) / ratio) / 2 : 0) });
   const a = spotOf(p1, small), z = spotOf(p2, big);
-  const layer = html(`<div class="morf"><div class="fond" style="background:${COLOR[mode]}"></div><img src="${small.src}" alt="" style="left:0;top:0;width:${w}px;height:${h}px"></div>`);
+  const layer = html(`<div class="morf"><div class="fond" style="background:${color}"></div><img src="${small.src}" alt="" style="left:0;top:0;width:${w}px;height:${h}px"></div>`);
   app.append(layer);
   const how = { duration: opening ? 340 : 280, easing: "cubic-bezier(.3,.8,.25,1)", fill: "both" }, way = (x) => (opening ? x : x.reverse());
   small.style.visibility = big.style.visibility = "hidden";

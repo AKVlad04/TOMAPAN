@@ -97,12 +97,13 @@ export async function readGames(db, user, before) {
 export async function readGame(db, user, id) {
   const mine = await db.prepare("SELECT seat FROM game_players WHERE game_id = ? AND user_id = ?").bind(id, user).first();
   if (!mine) return null;
-  const [games, players, rounds, answers, contests] = (await db.batch([
+  const [games, players, rounds, answers, contests, cats] = (await db.batch([
     "SELECT id, mode, ended_at AS at FROM games WHERE id = ?",
     "SELECT seat, name, char, score, rounds, rank, outcome FROM game_players WHERE game_id = ? ORDER BY rank IS NULL, rank, score DESC",
     "SELECT n, letter, stopped_by AS stop FROM game_rounds WHERE game_id = ? ORDER BY n",
     "SELECT n, cat, seat, value, key, name, status, points, bonus FROM game_answers WHERE game_id = ? ORDER BY n, points DESC, ms IS NULL, ms",
     "SELECT n, cat, key, verdict FROM game_contests WHERE game_id = ? ORDER BY n, i",
+    "SELECT id, label, art FROM categories WHERE id IN (SELECT cat FROM game_answers WHERE game_id = ?)", // cele adăugate din panou
   ].map((sql) => db.prepare(sql).bind(id)))).map((r) => r.results);
-  return { ...games[0], me: mine.seat, players, rounds, answers, contests };
+  return { ...games[0], me: mine.seat, players, rounds, answers, contests, cats };
 }

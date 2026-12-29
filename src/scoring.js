@@ -1,6 +1,7 @@
 // Punctaj și litere. Fără stare și fără rețea.
 import { entriesOf, isRight } from "../public/shared/rules.js";
 import { check, checkFree } from "./validation.js";
+import { extraOf, infoOf } from "./words.js";
 
 /** Punctele unui răspuns corect: `alone` = nimeni altcineva n-a avut unul, `same` = l-a dat și alt jucător. */
 const POINTS = {
@@ -51,9 +52,17 @@ export function addStreaks({ cells, order }, totals) {
   return totals;
 }
 
-/** Verdictele unei runde. `letters`: litera fiecărei categorii, dacă nu e una singură; fără nicio literă și cu liste de răspunsuri, la Maraton. */
-export function judge({ letter, letters, categories, answers, accepted = {} }) {
-  const cell = (cat, value) => ({ value: value || "", ...(letters || letter ? check(cat, letters?.[cat] ?? letter, value, accepted[cat]) : checkFree(cat, value, accepted[cat])) });
+/**
+ * Verdictele unei runde. `letters`: litera fiecărei categorii, dacă nu e una singură; fără nicio literă și cu liste de răspunsuri, la Maraton.
+ * `words`: dicționarul administrat (words.js). Într-o categorie deschisă, necunoscutele trec provizoriu, până le contestă cineva.
+ */
+export function judge({ letter, letters, categories, answers, accepted = {} }, words) {
+  const cell = (cat, value) => {
+    if (letters || letter) return { value: value || "", ...check(cat, letters?.[cat] ?? letter, value, accepted[cat], extraOf(words, cat)) };
+    const c = { value: value || "", ...checkFree(cat, value, accepted[cat], extraOf(words, cat)) };
+    if (c.status === "unknown" && infoOf(words, cat)?.kind === "deschisa") c.provisional = true;
+    return c;
+  };
   return Object.fromEntries(categories.map((cat) => [cat, Object.fromEntries(
     Object.entries(answers).map(([player, a]) => [player, Array.isArray(a) ? a.map((v) => cell(cat, v)) : cell(cat, a[cat])]),
   )]));

@@ -47,8 +47,8 @@ export const canContest = (c) => c.status === "corrected" || c.status === "unkno
 export const REASONS = { category: "Categorie greșită", name: "Denumire incorectă", alias: "Alias greșit", other: "Alt motiv" };
 export const MAX_NOTE = 200; // explicația opțională de la „Alt motiv”
 
-/** Corect: după vot, iar fără vot, după dicționar. */
-export const isRight = ({ status, voted }) => voted ?? (status === "valid" || status === "corrected");
+/** Corect: după vot, iar fără vot, după dicționar. `provisional`: necunoscut, dar trecut într-o categorie deschisă. */
+export const isRight = ({ status, voted, provisional }) => voted ?? (status === "valid" || status === "corrected" || Boolean(provisional));
 /** Răspunsurile unei categorii ca perechi [jucător, celulă]: câte una de om, iar la Maraton oricâte. */
 export const entriesOf = (cells, cat) => Object.entries(cells[cat]).flatMap(([id, c]) => [c].flat().map((x) => [id, x]));
 
@@ -61,6 +61,8 @@ export const lengthOf = (reveal, players) => reveal.ms ?? revealMs(players, reve
 /** Fulger: cât e deschisă o categorie. */
 export const FLASH_MS = 5000;
 
+/** Maraton, alegerea categoriei (ms): intrarea benzilor, votul, rezultatul lui, numărătoarea; câte opțiuni și de câte ori se pot cere altele. */
+export const CHOICE = { lead: 700, ms: 10_000, show: 2600, ready: 3500, options: 3, rerolls: 3 };
 /** Maraton: prezentarea trece prin toate răspunsurile odată, în trei valuri; durata crește puțin cu numărul lor. */
 export const MAX_WORDS = 100; // răspunsurile unui jucător într-o rundă
 export const waveOf = (c) => (!isRight(c) ? "wrong" : c.points === 5 ? "common" : "unique");

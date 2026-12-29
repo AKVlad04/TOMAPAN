@@ -1,16 +1,17 @@
-// Maraton: un câmp, oricâte răspunsuri, apoi toate deodată, în trei valuri: greșite, comune, unice.
-import { MAX_ANSWER, MAX_WORDS, waveOf, wavesOf } from "../shared/rules.js";
+// Maraton: votul secret al categoriei, un câmp cu oricâte răspunsuri, apoi toate deodată, în trei valuri: greșite, comune, unice.
+import { DOMAINS } from "../shared/categories.js";
+import { CHOICE, MAX_ANSWER, MAX_WORDS, waveOf, wavesOf } from "../shared/rules.js";
 import { on } from "../arcade.js";
 import { ICON, TINT } from "../art.js";
 import { EXIT } from "../flat.js";
 import { face, guy3d, hop } from "../guy3d.js";
-import { noun } from "../stats.js";
-import { calm, clamp, esc, html, replay, shake } from "../ui.js";
-import { RULE, catOf, rivals, roundsUI, summaryOf } from "./rounds.js";
+import { many, noun } from "../stats.js";
+import { calm, clamp, esc, fitText, html, replay, shake } from "../ui.js";
+import { RULE, rivals, roundsUI, summaryOf } from "./rounds.js";
 
 const GREEN = "#10b892";
 export const OPTIONS = {
-  category: { name: "Categoria", text: (v) => (v === "mix" ? "Alta mereu" : catOf(v).label), say: (v) => (v === "mix" ? "categorii la întâmplare" : catOf(v).label.toLowerCase()) },
+  without: { name: "Din ce se votează", text: (v) => DOMAINS[v], say: (v) => (v?.length ? many(Object.keys(DOMAINS).length - v.length, "un domeniu", "domenii") : "toate domeniile") },
   seconds: { ...RULE.seconds, name: "Durata unei runde" },
   rounds: RULE.rounds,
 };
@@ -21,16 +22,90 @@ const WAVE = {
   common: { title: "Comune", color: "#2f6bff", text: "#7ea3ff", mood: "calm", each: "câte 5" },
   unique: { title: "Unice", color: "#c6ff1a", mood: "win", each: "câte 10" },
 };
+// Culoarea domeniului; dacă două propuneri sunt din același, a doua ia prima culoare liberă.
+const COLOR = { original: "#ff6a1a", geografie: "#2f6bff", sport: "#10b892", filme: "#7a4dff", muzica: "#ff5fa8", mancare: "#ffd21a", natura: "#c6ff1a", branduri: "#ff3b30", gaming: "#a47bff", obiecte: "#19c9e8", amuzante: "#ff9a78" };
 const LAND = 450; // titlul valului se vede puțin înainte să cadă primul răspuns
 
 export const create = (kit) => roundsUI(kit, (t) => {
-  function marathon(ctx) {
-    const { categories, startedAt, settings } = t.state, cat = catOf(categories[0]), watching = !t.self()?.inRound, total = settings.seconds * 1000;
+  /** Culorile propunerilor, aceleași la vot și în rundă. */
+  const colors = () => (t.state.options ?? []).reduce((all, id) => {
+    const own = COLOR[t.infoOf(id).domain];
+    return { ...all, [id]: own && !Object.values(all).includes(own) ? own : Object.values(COLOR).find((c) => !Object.values(all).includes(c)) };
+  }, {});
+  /** Cât de mare încape numele pe bandă: cuvântul cel mai lung pe un rând, totul pe cel mult trei. */
+  const sizeOf = (label) => Math.min(label.length > 20 ? 6.6 : 8.2, 70 / Math.max(...label.split(" ").map((w) => w.length))).toFixed(1);
+  const picture = ({ art }) => `<img src="/img/obj/${art}.webp" alt="" decoding="async">`;
+  /** Cât se votează și cât se vede rezultatul; numărătoarea e deja în ecranul rundei. */
+  const choosing = () => t.state.phase === "choosing" || (t.state.phase === "playing" && Boolean(t.state.choice) && t.serverNow() < t.state.startedAt - CHOICE.ready);
+
+  /** Votul secret: trei benzi cât ecranul. Rezultatul rămâne pe aceleași benzi, apoi cea câștigătoare se întinde peste ecranul rundei. */
+  function choose(ctx) {
     ctx.el.classList.add("ecran");
-    ctx.el.innerHTML = `<div class="plansa joasa" style="${on(GREEN)}"><header class="bord">${EXIT}<span class="ico-c">${ICON[cat.id]}</span><h1 class="tt">${cat.label}</h1><strong class="tt" role="timer"></strong></header></div><div class="fitil"><i></i></div><div class="rivali"></div>
-      ${watching ? '<p class="nota">Runda e în curs. Intri la următoarea.</p>' : `<form class="scrie" autocomplete="off"><input maxlength="${MAX_ANSWER}" aria-label="${cat.one}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="send" /><button aria-label="Trimite">${ICON.next}</button></form><p class="trimis"><b>0</b><span></span></p><ul class="mele curge" aria-label="Răspunsurile tale"></ul>`}`;
-    const input = ctx.$("input"), list = ctx.$(".mele"), sent = ctx.$(".trimis b"), timer = ctx.$("[role=timer]"), fuse = ctx.$(".fitil i");
+    ctx.el.innerHTML = `<header class="bord">${EXIT}<h1 class="tt"></h1><strong class="tt" role="timer"></strong></header><div class="fitil"><i></i></div><div class="optiuni"></div><div class="votanti"></div><p class="nota" role="status"></p><div class="bara"><button class="altele"></button></div>`;
+    const title = ctx.$("h1"), timer = ctx.$("[role=timer]"), fuse = ctx.$(".fitil i"), field = ctx.$(".optiuni"), voters = ctx.$(".votanti"), said = ctx.$(".nota"), more = ctx.$(".altele");
+    let drawn = null, mine = null, shown = null, who = "", closed = false;
+    const pick = (i) => { if (t.state.phase === "choosing") { mine = i; t.send("pick", { i, n: t.state.rerolls }); update(); } };
+    const update = () => {
+      const { options, choice, rerolls, players, chosen, phase, pick: saved } = t.state, open = phase === "choosing", tint = colors();
+      if (drawn !== rerolls) {
+        drawn = rerolls;
+        mine = saved;
+        field.innerHTML = options.map((id, i) => { const c = t.infoOf(id); return `<button class="banda optiune${i % 2 ? " st" : ""}" type="button" data-i="${i}" style="${on(tint[id])};--i:${i}"><span class="fata"><span class="txt"><small>${esc(DOMAINS[c.domain] ?? "")}</small><b class="tt" style="--f:${sizeOf(c.label)}cqw">${esc(c.label)}</b></span>${picture(c)}<i class="bifa">${ICON.check}</i></span></button>`; }).join("");
+      }
+      ctx.$$(".optiune").forEach((b, i) => { b.setAttribute("aria-pressed", mine === i); b.disabled = !open; });
+      ctx.el.classList.toggle("ales", open && mine != null);
+      const voted = players.filter((p) => p.online && chosen.includes(p.id)).length, online = players.filter((p) => p.online).length, key = players.map((p) => `${p.id}${p.char}${p.online}${chosen.includes(p.id)}`).join();
+      if (who !== key) {
+        const before = who;
+        who = key;
+        voters.style.setProperty("--n", players.length);
+        voters.innerHTML = players.map((p) => `<span class="${p.online ? "" : "dus"}${chosen.includes(p.id) ? " votat" : ""}${before && chosen.includes(p.id) && !before.includes(`${p.id}${p.char}${p.online}true`) ? " nou" : ""}">${guy3d(p.char, chosen.includes(p.id) ? "happy" : "calm")}</span>`).join("");
+      }
+      more.innerHTML = "<span>Altele</span>";
+      more.disabled = !open || !t.state.more;
+      more.setAttribute("aria-pressed", mine === "altele");
+      title.textContent = choice ? (choice.tie ? "Alege norocul" : "Ați ales") : rerolls ? "Alte trei" : "Ce jucăm?";
+      said.textContent = choice ? (Object.values(choice.counts).some(Boolean) ? t.infoOf(choice.winner).label : "N-a votat nimeni")
+        : `${mine === "altele" ? "Vrei altele. " : mine != null ? "Ai votat, te poți răzgândi. " : "Vot secret. "}${voted} din ${online} au ales`;
+      if (!choice || closed) return;
+      closed = true;
+      // Întâi voturile pe fiecare bandă, apoi cele pierzătoare ies din ecran.
+      ctx.el.classList.add("inchis");
+      ctx.$$(".optiune").forEach((b, i) => {
+        const n = choice.counts[i];
+        b.querySelector(".fata").append(html(`<b class="voturi tt" aria-label="${n} voturi">${n}</b>`));
+        b.classList.toggle("castiga", options[i] === choice.winner);
+      });
+      const left = t.state.startedAt - CHOICE.ready - t.serverNow();
+      ctx.after(Math.max(0, left - CHOICE.show + 1150), () => ctx.el.classList.add("iese"));
+      ctx.after(Math.max(0, left) + 20, () => t.route());
+    };
+    ctx.on("click", ".optiune", (b) => pick(Number(b.dataset.i)));
+    ctx.on("click", ".altele", () => pick("altele"));
+    update();
+    ctx.raf(() => {
+      const open = t.state.phase === "choosing", left = open ? Math.min(CHOICE.ms / 1000, t.secondsLeft()) : 0, whole = Math.ceil(left);
+      const text = open ? String(whole) : "";
+      if (timer.textContent !== text) timer.textContent = text;
+      fuse.style.setProperty("--k", left * 1000 / CHOICE.ms);
+      const last = open && whole <= 3;
+      ctx.el.classList.toggle("grabit", last);
+      if (last && whole !== shown) { shown = whole; replay(timer, "bum"); }
+    });
+    return update;
+  }
+
+  function marathon(ctx) {
+    const { categories, startedAt, settings } = t.state, cat = t.infoOf(categories[0]), watching = !t.self()?.inRound, total = settings.seconds * 1000;
+    ctx.el.classList.add("ecran");
+    ctx.el.innerHTML = `<div class="plansa joasa" style="${on(colors()[cat.id] ?? GREEN)}"><header class="bord">${EXIT}<h1 class="tt">${esc(cat.label)}</h1><strong class="tt" role="timer"></strong></header>${picture(cat)}<b class="start gros" aria-hidden="true"></b></div><div class="fitil"><i></i></div><div class="rivali"></div>
+      ${watching ? '<p class="nota">Runda e în curs. Intri la următoarea.</p>' : `<form class="scrie" autocomplete="off"><input maxlength="${MAX_ANSWER}" aria-label="${esc(cat.one)}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="send" /><button aria-label="Trimite">${ICON.next}</button></form><p class="trimis"><b>0</b><span></span></p><ul class="mele curge" aria-label="Răspunsurile tale"></ul>`}`;
+    const input = ctx.$("input"), list = ctx.$(".mele"), sent = ctx.$(".trimis b"), timer = ctx.$("[role=timer]"), fuse = ctx.$(".fitil i"), start = ctx.$(".start");
+    fitText(ctx.$("h1"), 34, 19, () => ctx.$("h1").clientWidth);
+    ctx.el.classList.toggle("numara", t.serverNow() < startedAt);
     let shown = null;
+    /** Același răspuns, scris cu alte majuscule sau spații. Aliasurile se rezolvă la final, pe server. */
+    const same = (s) => s.toLowerCase().replace(/\s+/g, "");
     const add = (word) => {
       list.prepend(html(`<li>${esc(word)}</li>`));
       sent.textContent = list.childElementCount;
@@ -48,6 +123,15 @@ export const create = (kit) => roundsUI(kit, (t) => {
         const word = input.value.trim();
         if (!word || t.state.phase !== "playing" || t.serverNow() < startedAt) return;
         if (t.draft.answers.length >= MAX_WORDS) return t.note(`Cel mult ${MAX_WORDS} de răspunsuri pe rundă.`);
+        const twice = t.draft.answers.findIndex((x) => same(x) === same(word)), hint = sent.nextElementSibling;
+        sent.parentNode.classList.toggle("dublu", twice >= 0);
+        if (twice >= 0) {
+          hint.textContent = `Ai trimis deja „${t.draft.answers[twice]}”`;
+          replay(list.children[t.draft.answers.length - 1 - twice], "bum");
+          shake(ctx.$(".scrie"));
+          input.select();
+          return focus();
+        }
         input.value = "";
         t.draft.answers.push(word);
         add(word);
@@ -61,7 +145,10 @@ export const create = (kit) => roundsUI(kit, (t) => {
     update();
     ctx.raf(() => {
       const now = t.serverNow() - startedAt, over = now >= total || t.state.phase === "collecting", left = Math.ceil((over ? 0 : now < 0 ? -now : total - now) / 1000), last = now >= 0 && left <= 5;
-      if (timer.textContent !== String(left)) timer.textContent = left;
+      const soon = now < 0 && !over, text = soon ? "" : String(left);
+      if (timer.textContent !== text) timer.textContent = text;
+      if (soon && start.textContent !== String(Math.min(3, left))) { start.textContent = Math.min(3, left); replay(start, "nou"); }
+      ctx.el.classList.toggle("numara", soon);
       fuse.style.setProperty("--k", now < 0 ? 1 : clamp(1 - now / total, 0, 1));
       if (input) {
         input.readOnly = over;
@@ -93,15 +180,15 @@ export const create = (kit) => roundsUI(kit, (t) => {
 
   /** Prezentarea și, după ea, lista completă. Tot ce se vede se calculează din ora serverului, deci un refresh ajunge în același loc. */
   function waves(ctx) {
-    const { players } = t.state.results, live = Boolean(t.state.reveal), charOf = (id) => players.find((p) => p.id === id).char;
+    const { players } = t.state.results, live = Boolean(t.state.reveal), tint = colors()[t.state.categories[0]] ?? GREEN, charOf = (id) => players.find((p) => p.id === id).char;
     ctx.el.classList.add("ecran", "valuri");
-    ctx.el.innerHTML = `<div class="plansa joasa val" style="${on(GREEN)}"><header class="bord">${EXIT}<h1 class="gros"></h1><strong class="tt"></strong></header></div><div class="curge bilete"></div><div class="detaliu" hidden></div>
+    ctx.el.innerHTML = `<div class="plansa joasa val" style="${on(tint)}"><header class="bord">${EXIT}<h1 class="gros"></h1><strong class="tt"></strong></header></div><div class="curge bilete"></div><div class="detaliu" hidden></div>
       <div class="scara" style="--n:${players.length}">${players.map((p) => `<div data-p="${p.id}" style="--c:${TINT[p.char]}">${guy3d(p.char, "happy", { size: "mid" })}<i></i><b>0</b><span>${t.nameOf(p)}</span></div>`).join("")}</div><div class="bara"><button class="mai-departe"></button></div><p class="sr" role="status"></p>`;
     const board = ctx.$(".val"), title = ctx.$(".val h1"), number = ctx.$(".val strong"), field = ctx.$(".bilete"), detail = ctx.$(".detaliu"), bar = ctx.$(".bara"), button = ctx.$(".mai-departe"), said = ctx.$("[role=status]");
     const seats = Object.fromEntries(ctx.$$("[data-p]").map((d) => [d.dataset.p, { d, n: d.querySelector(":scope>b"), g: d.querySelector(".g"), score: -1 }]));
     let data = sorted(), plan = wavesOf(t.state.results), done = false, wave = null, landed = 0, picked = null;
 
-    const head = (name, color, side) => { board.style.cssText = on(color); title.textContent = name; number.textContent = side; };
+    const head = (name, color, side) => { board.style.cssText = on(color); number.textContent = side; if (title.textContent !== name) { title.textContent = name; fitText(title, 37, 21, () => title.clientWidth); } };
     const setScore = (scores) => {
       const top = Math.max(1, ...players.map((p) => p.total), ...t.state.results.players.map((p) => p.total));
       for (const id in seats) {
@@ -163,7 +250,7 @@ export const create = (kit) => roundsUI(kit, (t) => {
       done = true;
       data = sorted();
       ctx.el.classList.add("complet");
-      head(catOf(data.cat).label, GREEN, "");
+      head(t.infoOf(data.cat).label, tint, "");
       field.style.setProperty("--f", "16px");
       field.innerHTML = ["unique", "common", "wrong"].filter((k) => data.groups[k].length).map((k) => `<h2 class="tt" style="--k:${WAVE[k].text ?? WAVE[k].color}">${WAVE[k].title} <b>${data.groups[k].length}</b></h2><div>${data.groups[k].map((x) => ticket(x, true)).join("")}</div>`).join("")
         + (data.repeats.length ? `<p class="sters">Repetate, numărate o singură dată: ${esc(data.repeats.map(({ c }) => t.written(c)).join(", "))}</p>` : "") || '<p class="sters">Nimeni n-a trimis niciun răspuns.</p>';
@@ -184,7 +271,7 @@ export const create = (kit) => roundsUI(kit, (t) => {
       button.innerHTML = `<span>Vezi clasamentul${ICON.next}</span>`;
     };
     const sent = Object.values(t.state.results.cells[data.cat]).flat().length;
-    head(catOf(data.cat).label, GREEN, "");
+    head(t.infoOf(data.cat).label, tint, "");
     setScore({});
     if (!live) settle();
     else field.innerHTML = `<p class="cate tt">${sent}<small>${noun(sent, "răspuns trimis", "răspunsuri trimise")}</small></p>`;
@@ -210,8 +297,8 @@ export const create = (kit) => roundsUI(kit, (t) => {
   }
 
   return {
-    play: "marathon",
-    screens: { marathon, reveal: waves, results: waves },
+    get play() { return choosing() ? "choose" : "marathon"; },
+    screens: { choose, marathon, reveal: waves, results: waves },
     empty: () => [],
     sheet: (answers) => (Array.isArray(answers) ? answers : []),
     /** Ce nu a confirmat încă serverul; el sare peste ce are deja. */

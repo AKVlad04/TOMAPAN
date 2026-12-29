@@ -29,7 +29,7 @@ svg{display:block}
 #app{background:var(--ink);color:#fff;font:600 16px/1.25 Archivo,sans-serif}
 .screen{display:flex;flex-direction:column;padding:var(--st) 0 0;container-type:size;background:var(--ink)}
 h1,h2,.big,strong,b,em,.bar{font-stretch:125%;font-weight:900}em{font-style:normal}
-.ico{width:26px;height:26px;flex:none}:focus-visible{outline:4px solid #fff;outline-offset:-4px}
+.ico{width:26px;height:26px;flex:none}:focus-visible{outline:0}.taste :focus-visible{outline:4px solid #fff;outline-offset:-4px}
 .guy{width:100%;height:auto;overflow:visible}.guy .pu{transform:translate(var(--lx,0),var(--ly,0));transition:transform .12s}.guy .mo,.guy .lids{display:none}.m-calm .calm,.m-happy .happy,.m-worry .worry,.m-shout .shout,.m-win .win,.m-win .lids{display:block}.m-win .eyes,.m-shy .eyes{display:none}.m-shy .calm,.m-shy .lids{display:block}.m-sleep .eyes{display:none}.m-sleep .calm,.m-sleep .lids{display:block}.m-sleep .lids path{transform:scaleY(-1);transform-box:fill-box;transform-origin:center}
 .guy .eyes{animation:blink 4.3s infinite;transform-origin:50px 50px}.guy.m-worry .pu{--ly:4px}@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.08)}}
 .shake{animation:shake .3s}@keyframes shake{20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-4px)}}
@@ -125,6 +125,8 @@ button{transition:scale .14s ease-out}button:active:not(:disabled){scale:.96}.ba
 dialog{width:min(390px,100vw);max-width:none;margin:auto 0 0;margin-inline:auto;padding:0;border:0;background:#fff;color:var(--ink,#0c0c0a);font:600 17px/1.35 Archivo,sans-serif;clip-path:polygon(0 18px,100% 0,100% 100%,0 100%)}dialog::backdrop{background:rgba(0,0,0,.72)}dialog[open]{animation:rise .3s cubic-bezier(.2,1.2,.4,1)}@keyframes rise{from{transform:translateY(100%)}}
 @media (min-width:600px){dialog{margin-bottom:max(12px,(100dvh - 844px)/2);border-radius:0 0 44px 44px}}
 dialog p{padding:44px 22px 26px;font-size:24px;font-weight:900;font-stretch:115%;line-height:1.1}dialog .text{padding:44px 22px 24px;font-size:16px;font-weight:500;font-stretch:100%;line-height:1.45}dialog form{display:flex;height:calc(82px + env(safe-area-inset-bottom))}dialog button{flex:1;font-size:21px;font-weight:900;font-stretch:120%;padding-bottom:env(safe-area-inset-bottom);background:var(--dc,#c6ff1a)}dialog button+button{--dc:#ff6a1a}
+/* ca la .bar: butoanele lipite de margini se întunecă la apăsare; micșorate, ar lăsa să se vadă albul dialogului */
+dialog button{transition:filter .14s}dialog button:active:not(:disabled){scale:none;filter:brightness(.86)}
 
 /* lobby */
 .bar button:disabled{color:#b3b3a9}

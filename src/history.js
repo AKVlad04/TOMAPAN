@@ -26,7 +26,7 @@ export function addRound(game, room) {
     const before = entriesOf(base, cat), next = {}; // next: câte răspunsuri a dat fiecare până aici, la Maraton
     entriesOf(cells, cat).forEach(([id, c], k) => {
       const fast = order[cat]?.[0] === id && c.status !== "empty", i = (next[id] = (next[id] ?? -1) + 1);
-      game.answers.push([id, n, cat, i, text(c.value), c.id, c.name && text(c.name), c.status, c.points, before[k][1].points, c.bonus ?? 0, c.ms, Number(fast)]);
+      game.answers.push([id, n, cat, i, text(c.value), c.id, c.name && text(c.name), c.provisional ? "provisional" : c.status, c.points, before[k][1].points, c.bonus ?? 0, c.ms, Number(fast)]);
     });
   }
   room.contests.forEach(({ cat, id, by, result: { yes, no } }, i) => {

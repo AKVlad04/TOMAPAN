@@ -113,9 +113,16 @@ test("Unic cu o singură categorie: alta în fiecare rundă, STOP cu un răspuns
   assert.equal(new Set(seen).size, 3);
 });
 
-/** O rundă de Maraton la țări; `words`: jucător → răspunsuri. */
-function marathon(room, words, start = 1000) {
-  say(room, "p1", { t: "start" }, start);
+/** Pornește runda de Maraton și votează toți aceeași categorie. */
+function choose(room, cat, now = 1000) {
+  say(room, "p1", { t: "start" }, now);
+  room.options[0] = cat;
+  for (const p of room.players) say(room, p.id, { t: "pick", i: 0, n: 0 }, now + 1000);
+  assert.deepEqual([room.phase, room.categories], ["playing", [cat]]);
+}
+/** O rundă de Maraton, la țări dacă nu se cere altfel; `words`: jucător → răspunsuri. */
+function marathon(room, words, cat = "tari") {
+  choose(room, cat);
   let now = room.startedAt;
   for (const [id, list] of Object.entries(words)) list.forEach((w, i) => say(room, id, { t: "answers", from: i, words: [w] }, now += 10));
   tick(room, now = room.deadline);
@@ -124,7 +131,7 @@ function marathon(room, words, start = 1000) {
 }
 
 test("Maraton: 10 unic, 5 comun, 0 greșit; aceeași entitate se numără o dată, orice alias ar avea", () => {
-  const room = open("maraton", { category: "tari", rounds: 1 });
+  const room = open("maraton", { rounds: 1 });
   marathon(room, { p1: ["SUA", "Statele Unite", "America", "Olanda", "Abcdefgh"], p2: ["Țările de Jos", "Franța"], p3: ["franta", "Franța", "Peru"] });
   assert.deepEqual(totals(room), { p1: 15, p2: 10, p3: 15 });
   const { p1, p3 } = room.results.cells.tari;
@@ -140,8 +147,8 @@ test("Maraton: inițiala o dă răspunsul, cu sau fără termenul geografic din 
 });
 
 test("Maraton: răspunsurile celorlalți și corectitudinea rămân ascunse; retrimiterea nu dublează nimic", () => {
-  const room = open("maraton", { category: "tari", seconds: 60 });
-  say(room, "p1", { t: "start" }, 1000);
+  const room = open("maraton", { seconds: 60 });
+  choose(room, "tari");
   const t = room.startedAt;
   say(room, "p1", { t: "answers", from: 0, words: ["Peru"] }, t - 1); // înainte de start
   assert.equal(room.answers.p1.length, 0);
@@ -161,7 +168,7 @@ test("Maraton: răspunsurile celorlalți și corectitudinea rămân ascunse; ret
 });
 
 test("Maraton: cel mult trei contestații pe rundă de jucător; votul mută punctele", () => {
-  const room = open("maraton", { category: "tari", rounds: 1 });
+  const room = open("maraton", { rounds: 1 });
   let now = marathon(room, { p1: ["Aaaaaq", "Bbbbbq", "Cccccq", "Dddddq"], p2: ["Peru"] }) + 200_000;
   const contest = (id) => say(room, "p1", { t: "contest", cat: "tari", id }, now += 10), ids = room.results.cells.tari.p1.map((c) => c.id);
   for (const id of ids.slice(0, 3)) assert.equal(contest(id)?.error, undefined);
@@ -183,7 +190,7 @@ test("gazda schimbă jocul după podium: aceiași jucători, scor zero, fără u
 });
 
 test("istoricul ține minte jocul; statisticile Clasic nu văd celelalte jocuri", async () => {
-  const db = database("ana", "dan"), rush = open("fulger", { rounds: 1 }, ["ana", "dan"]), run = open("maraton", { category: "tari", rounds: 1 }, ["ana", "dan"]);
+  const db = database("ana", "dan"), rush = open("fulger", { rounds: 1 }, ["ana", "dan"]), run = open("maraton", { rounds: 1 }, ["ana", "dan"]);
   finish(rush, flash(rush, () => "p1"));
   finish(run, marathon(run, { p1: ["Peru", "Cuba", "Peru"], p2: ["Cuba"] }));
   for (const room of [rush, run]) await saveGame(db, room.saves[0]);

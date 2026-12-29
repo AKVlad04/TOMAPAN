@@ -194,7 +194,7 @@ test("contestație acceptată: se aplică echivalentelor, recalculează o singur
   assert.deepEqual(scores(room), [10, 5, 5, 0]);
   assert.deepEqual(room.standings.map((s) => s.score), [10, 5, 5, 0]);
   assert.deepEqual(room.accepted.animale, ["zgribulici"]);
-  assert.deepEqual(room.proposals, [{ category: "animale", id: "zgribulici", name: "Zgribulici" }]);
+  assert.deepEqual(room.proposals, [{ category: "animale", id: "zgribulici", name: "Zgribulici", voted: true, game: room.game.id, n: 1, forms: ["Zgribulici", "ZGRIBULICI"] }]);
   contest(room, "p1", "p2");
   assert.equal(room.contests.length, 1);
 });
@@ -244,7 +244,7 @@ test("raportarea: doar pentru dicționar, o singură dată de jucător, fără e
   assert.equal(report("p3", { note: "doar la „Alt motiv”" }).note, null);
   assert.deepEqual(room, before);
   const [first, second] = (await db.prepare("SELECT * FROM answer_reports ORDER BY created_at").all()).results;
-  assert.deepEqual({ ...first }, { cat: "animale", key: "zebra", written: "zebre", reporter: "ana", reason: "alias", note: null, letter: "Z", value: "Zebre", name: "Zebră", created_at: 1 });
+  assert.deepEqual({ ...first }, { cat: "animale", key: "zebra", written: "zebre", reporter: "ana", reason: "alias", note: null, letter: "Z", value: "Zebre", name: "Zebră", created_at: 1, status: "nou" });
   assert.equal(second.note, `e ${"x".repeat(190)}`);
   assert.match(second.reporter, /^guest:[0-9a-f]{64}$/);
 });

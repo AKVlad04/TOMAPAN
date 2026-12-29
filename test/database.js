@@ -9,6 +9,7 @@ export function database(...users) {
   const prepare = (sql, args = []) => ({
     bind: (...a) => prepare(sql, a),
     first: async () => db.prepare(sql).get(...args) ?? null,
+    run: async () => db.prepare(sql).run(...args),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
   });
   const batch = async (list) => {

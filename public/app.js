@@ -3,7 +3,7 @@ import { GAMES, defaults, playable } from "./shared/games.js";
 import { connect } from "./net.js";
 import { ICON, TINT } from "./art.js";
 import { $, $$, app, calm, clamp, esc, fitText, html, mount, screen, shake } from "./ui.js";
-import { SOON, about, accentOf, band, bigLogo, closeSheet, colorOf, drawSheet, fieldOf, head, label, morph, on, openSheet, playersOf, row, sceneOf, sheetHead, smallLogo, wipe } from "./arcade.js";
+import { COLOR, SOON, about, accentOf, band, bigLogo, closeSheet, colorOf, drawSheet, fieldOf, head, label, morph, on, openSheet, playersOf, row, sceneOf, sheetHead, smallLogo, wipe } from "./arcade.js";
 import { face, glance, guy3d, hop, pose, react, tap } from "./guy3d.js";
 import { greet, pager, top } from "./flat.js";
 import { socialKit } from "./social.js";
@@ -151,7 +151,13 @@ app.addEventListener("click", (e) => {
 // ---------- intrare și ieșire ----------
 
 /** Anunțul vechi nu trece pe ecranul următor; cine are ceva de spus o face după `show`. */
-function show(name) { view = name; note(""); route(); updates.apply(); }
+function show(name) {
+  // Cu o parolă temporară se poate doar alege una nouă sau ieși din cont.
+  view = user?.temporary && !["login", "welcome"].includes(name) ? "password" : name;
+  note("");
+  route();
+  updates.apply();
+}
 
 /** Fără nume nu se intră nicăieri: îl cerem o singură dată, apoi continuăm. */
 async function begin(next) {
@@ -189,7 +195,7 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 3, token, name: myself().name, look: user ? { char: user.char } : look },
+    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 4, token, name: myself().name, look: user ? { char: user.char } : look },
     onMessage,
     onOnline: (ok) => {
       lost = !ok && Boolean(state);
@@ -197,11 +203,11 @@ function enter(code) {
       if (ok) offline = false;
       else if (!state) { offline = true; route(); }
     },
-    onClosed: (reason) => {
+    onClosed: (reason, closed) => {
       const inside = Boolean(state);
       reset();
       intent = { code };
-      show(inside ? "home" : "join");
+      show(closed === 4005 ? "name" : inside ? "home" : "join");
       note(reason || "Conexiunea s-a închis.");
     },
   });
@@ -275,11 +281,17 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) games
 // ---------- ce ecran se vede ----------
 
 /** Cât de adânc e un ecran: spre unul mai puțin adânc se merge înapoi. */
-const DEPTH = { welcome: 0, home: 1, arcade: 2, join: 2, profile: 2, login: 2, signup: 2, card: 3, friends: 3, settings: 3, find: 4, password: 4, lobby: 5, name: 6 };
+const DEPTH = { welcome: 0, home: 1, arcade: 2, join: 2, profile: 2, login: 2, signup: 2, card: 3, friends: 3, settings: 3, find: 4, password: 4, admin: 4, lobby: 5, name: 6 };
 function turn(old, now, done) {
   if (![old, now].every((x) => x.el.classList.contains("ecran"))) return false;
   const opening = now.name === "card";
-  if (opening !== (old.name === "card") && (opening ? old : now).name === "arcade" && morph(old.el, now.el, card, opening, done)) return true;
+  if (opening !== (old.name === "card") && (opening ? old : now).name === "arcade") {
+    const [list, cover] = opening ? [old.el, now.el] : [now.el, old.el];
+    if (morph(old.el, now.el, $(`[data-band="${card}"]`, list), $(".coperta", cover), COLOR[card], opening, done)) return true;
+  }
+  // Categoria votată devine planșa rundei.
+  const won = old.name === "choose" && now.name === "marathon" && $(".castiga", old.el);
+  if (won && morph(old.el, now.el, won, $(".plansa", now.el), won.style.getPropertyValue("--c"), true, done)) return true;
   // După nume se merge mai departe, chiar dacă ecranul următor stă, de obicei, mai sus.
   const onward = old.id === "name:" && ["lobby", "wait"].includes(now.name);
   wipe(old.el, now.el, done, !onward && DEPTH[now.name] < DEPTH[old.name]);
@@ -314,8 +326,14 @@ const slot = (mode, { sub = about(mode), extra = "" }) => (mode ? band(mode, { a
   : `<button class="banda" type="button" data-pick style="--c:#fff"><span class="fata"><span class="txt"><b class="tt">Niciun joc încă</b><small>${esc(sub)}</small></span><img src="/img/obj/intrebare.webp" alt="">${extra}</span></button>`);
 
 /** Regulile pe care le poate schimba gazda, cu valorile alese apăsate. */
-const options = (mode, values) => Object.entries(UI[mode].OPTIONS).map(([k, { name, text }]) => `<div class="setare${GAMES[mode].settings[k].options.length > 7 ? " multe" : ""}" role="group" aria-label="${name}"><span>${name}</span><div>${GAMES[mode].settings[k].options.map((v) => `<button type="button" data-set="${k}" data-v="${v}" aria-pressed="${values[k] === v}">${text(v)}</button>`).join("")}</div></div>`).join("");
-const valueOf = (b, mode) => GAMES[mode].settings[b.dataset.set].options.find((v) => String(v) === b.dataset.v);
+const options = (mode, values) => Object.entries(UI[mode].OPTIONS).map(([k, { name, text }]) => {
+  const { options: all, many } = GAMES[mode].settings[k], left = many && all.filter((v) => !values[k]?.includes(v)); // la o listă de scos, apăsate sunt cele rămase
+  return `<div class="setare${many ? " domenii" : all.length > 7 ? " multe" : ""}" role="group" aria-label="${name}"><span>${name}</span><div>${all.map((v) => `<button type="button" data-set="${k}" data-v="${v}" aria-pressed="${many ? left.includes(v) : values[k] === v}"${many && left.length === 1 && left[0] === v ? " disabled" : ""}>${text(v)}</button>`).join("")}</div></div>`;
+}).join("");
+const valueOf = (b, mode, values) => {
+  const { options: all, many } = GAMES[mode].settings[b.dataset.set], v = all.find((x) => String(x) === b.dataset.v), out = values[b.dataset.set] ?? [];
+  return !many ? v : out.includes(v) ? out.filter((x) => x !== v) : [...out, v];
+};
 
 let choose = null; // ce se întâmplă cu jocul ales din listă
 function gamesSheet(current, then) {
@@ -336,7 +354,7 @@ function rulesSheet() {
 $("#sheet").addEventListener("click", (e) => {
   const put = e.target.closest("[data-put]"), set = e.target.closest("#sheet [data-set]");
   if (put) { closeSheet(); choose(put.dataset.put); }
-  if (set) send("settings", { settings: { [set.dataset.set]: valueOf(set, state.mode) } });
+  if (set) send("settings", { settings: { [set.dataset.set]: valueOf(set, state.mode, state.settings) } });
 });
 const dailySheet = () => openSheet(() => `${sheetHead("Provocarea zilei")}<div class="corpul"><p class="tare">Fiecare categorie are litera ei. Toată lumea primește în aceeași zi aceleași șapte.</p><ul class="sapte" aria-hidden="true">${CATEGORIES.map((c) => `<li>${ICON[c.id]}<b>?</b></li>`).join("")}</ul><p class="sters">Ai o singură încercare, iar la miezul nopții vine alta.</p></div><div class="bara"><button disabled>În curând</button></div>`, "Provocarea zilei", "foaie");
 
@@ -445,7 +463,7 @@ const own = {
         { id: "password", label: "Parola", secret: true, auto: "current-password", hint: "Nu mă uit.", empty: "Scrie și parola." },
       ],
       submit: ([username, password]) => api("POST", "/login", { username, password }),
-      cheer: () => `Salut, ${user.name}!`, next: () => (intent ? begin(intent) : show("home")),
+      cheer: () => `Salut, ${user.name}!`, next: () => (user.temporary ? show("password") : intent ? begin(intent) : show("home")),
     });
   },
 
@@ -465,14 +483,15 @@ const own = {
   },
 
   password(ctx) {
+    const { temporary } = user;
     gate(ctx, {
-      title: "Schimbă parola", back: "settings", char: user.char, hello: "Celelalte dispozitive vor ieși din cont.", go: "Schimbă parola", blame: { 403: 0, 400: 1 },
+      title: temporary ? "Alege parola" : "Schimbă parola", back: temporary ? "login" : "settings", char: user.char, hello: temporary ? "Ai intrat cu o parolă temporară. Alege una a ta." : "Celelalte dispozitive vor ieși din cont.", go: "Schimbă parola", blame: { 403: 0, 400: 1 },
       fields: [
-        { id: "current", label: "Parola actuală", secret: true, auto: "current-password", hint: "Cea cu care intri acum.", empty: "Scrie parola actuală." },
+        { id: "current", label: temporary ? "Parola temporară" : "Parola actuală", secret: true, auto: "current-password", hint: "Cea cu care intri acum.", empty: "Scrie parola actuală." },
         { id: "next", label: "Parola nouă", secret: true, auto: "new-password", hint: `Minim ${PASSWORD.min} caractere.`, empty: "Scrie parola nouă.", check: shortPassword },
       ],
       submit: ([current, next]) => api("POST", "/password", { current, next }),
-      cheer: () => "Parola e schimbată.", next: () => { show("settings"); note("Celelalte dispozitive au ieșit din cont."); },
+      cheer: () => "Parola e schimbată.", next: () => { show(temporary ? "home" : "settings"); note("Celelalte dispozitive au ieșit din cont."); },
     });
   },
 
@@ -520,7 +539,7 @@ const own = {
     ctx.$(".coperta img").style.height = `calc(100% - ${title.offsetHeight + 58}px - var(--sa) - var(--d)*.5)`;
     if (!open) return;
     const paint = () => { ctx.$(".setari").innerHTML = options(mode, rules); };
-    ctx.on("click", "[data-set]", (b) => { rules[b.dataset.set] = valueOf(b, mode); paint(); ctx.$(`[data-set="${b.dataset.set}"][aria-pressed=true]`).focus({ preventScroll: true }); });
+    ctx.on("click", "[data-set]", (b) => { rules[b.dataset.set] = valueOf(b, mode, rules); paint(); ctx.$(`[data-set="${b.dataset.set}"][data-v="${b.dataset.v}"]`).focus({ preventScroll: true }); });
     ctx.on("click", ".ok", () => begin({ create: true }));
     paint();
     return () => { ctx.$(".ok").disabled = creating; };
@@ -572,7 +591,8 @@ const own = {
         button.disabled = true;
         try {
           await api("PATCH", "", { name, char });
-          if (chosen) return intent ? begin(intent) : show("home");
+          if (intent) return begin(intent); // și când camera a cerut alt nume
+          if (chosen) return show("home");
           show("profile");
           note("Profil salvat.");
         } catch (e) { note(e.message); check(); }
@@ -615,6 +635,12 @@ const own = {
       begin({ code: input.value });
     });
     ctx.after(calm ? 0 : 300, () => input.focus({ preventScroll: true }));
+  },
+
+  /** Panoul se descarcă doar pentru administrator; dreptul îl verifică serverul la fiecare cerere. */
+  admin(ctx) {
+    ctx.el.innerHTML = head("Administrare", 'data-view="settings"');
+    import("./admin.js").then(({ panel }) => { if (ctx.el.isConnected && user?.admin) panel(ctx, { api, ask, note }); }, () => note("Panoul nu s-a putut încărca. Verifică internetul."));
   },
 
   wait(ctx) {
@@ -829,6 +855,7 @@ if (/^[A-HJ-NP-Z2-9]{6}$/.test(urlCode)) {
   // Cine a mai fost aici vede imediat Home; altfel așteptăm să aflăm dacă are deja un cont deschis.
   if (known) show("home");
   loaded.then(() => {
+    if (user?.temporary && !net) show("password");
     if (!screen()) show(landing()); else if (!net && view === "home") route();
     if (urlCode) note("Linkul nu are un cod de cameră valid.");
   });

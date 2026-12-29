@@ -1,8 +1,9 @@
 // O cameră: locurile, gazda, jocul ales și lobby-ul. Funcții pure față de rețea: primesc camera și ora curentă.
 // Ce se întâmplă între Start și podium e în motorul jocului ales (src/games/).
 import { CHARACTERS, MAX_PLAYERS, cleanName, isChar } from "../public/shared/rules.js";
-import { GAMES, defaults, playable } from "../public/shared/games.js";
+import { GAMES, allowed, defaults, playable } from "../public/shared/games.js";
 import { ENGINES } from "./games/index.js";
+import { nameKey } from "./names.js";
 import { active, byId, online } from "./seats.js";
 
 export { active, byId };
@@ -44,21 +45,23 @@ export function join(room, token, rawName, now, look, user = null) {
   if (!name) return { error: "Introdu un nume." };
   if (typeof token !== "string" || token.length < 16 || token.length > 64) return { error: "Sesiune invalidă." };
 
-  let player = room.players.find((p) => p.token === token);
+  // Același loc după reconectare. Contul își regăsește locul și de pe alt telefon, dacă acolo s-a deconectat sau intră cu același nume.
+  let player = room.players.find((p) => p.token === token)
+    ?? (user && active(room).find((p) => p.user === user && (p.offlineSince != null || nameKey(p.name) === nameKey(name))));
   if ((!player || player.left) && active(room).length >= MAX_PLAYERS) {
     return { error: `Camera e plină (${MAX_PLAYERS} jucători).` };
   }
+  if (active(room).some((p) => p !== player && nameKey(p.name) === nameKey(name))) return { error: `În cameră e deja cineva cu numele „${name}”. Alege altul.`, name: true };
   // După o pauză în care nu a fost nimeni conectat, ceilalți primesc din nou tot timpul de revenire.
   if (!online(room).length) for (const p of active(room)) p.offlineSince = now;
   if (!player) {
     player = { id: `p${room.nextId++}`, token, score: 0 };
     room.players.push(player);
   }
-  const taken = active(room).filter((p) => p !== player).map((p) => p.name);
+  player.token = token;
   // La o reconectare fără cont (sesiunea nu a putut fi citită), locul rămâne al aceluiași cont.
   player.user = user ?? (player.left ? null : player.user) ?? null;
   player.name = name;
-  for (let i = 2; taken.includes(player.name); i++) player.name = `${name} ${i}`;
   player.char = pickCharacter(room, player, look?.char);
   player.left = false;
   player.offlineSince = null;
@@ -190,8 +193,8 @@ export function command(room, id, msg, now) {
   } else if (room.phase !== "lobby") return;
   else if (msg.t === "start") return start(room, now);
   else {
-    for (const [key, { options }] of Object.entries(GAMES[room.mode]?.settings ?? {})) {
-      if (options.includes(msg.settings?.[key])) room.settings[key] = msg.settings[key];
+    for (const [key, setting] of Object.entries(GAMES[room.mode]?.settings ?? {})) {
+      if (allowed(setting, msg.settings?.[key])) room.settings[key] = msg.settings[key];
     }
   }
 }

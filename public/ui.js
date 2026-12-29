@@ -12,6 +12,11 @@ export const app = $("#app");
 export function replay(el, name) { el.classList.remove(name); void el.offsetWidth; el.classList.add(name); }
 export function shake(el, big) { if (calm) return; el.classList.remove("shake", "quake"); replay(el, big ? "quake" : "shake"); }
 
+// Chenarul de focus e doar pentru tastatură. Pe iPhone, un buton focalizat din cod (primul dintr-un dialog) îl primește și la atingere:
+// marginea albă din interior îl făcea să pară micșorat până la următoarea atingere.
+addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) document.documentElement.classList.add("taste"); }, true);
+addEventListener("pointerdown", () => document.documentElement.classList.remove("taste"), true);
+
 let current = null;
 export const screen = () => current;
 

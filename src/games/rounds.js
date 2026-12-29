@@ -5,6 +5,7 @@ import { addRound, closeGame, newGame } from "../history.js";
 import { judge, scoreCells } from "../scoring.js";
 import { active, byId, online } from "../seats.js";
 import { toKey } from "../text.js";
+import { WORDS } from "../words.js";
 
 const COLLECT_MS = 2000; // cât așteptăm răspunsurile finale de la telefoane
 const LATE_MS = 1000; // Fulger: cât mai poate întârzia pe drum un răspuns scris la timp
@@ -12,6 +13,7 @@ const LEAD_MS = 900; // lovitura STOP se termină înainte de prima categorie
 const NEXT_MS = 300; // cât iese categoria veche și ajunge mesajul la toți
 const VOTE_MS = 15_000;
 const READY_OFFLINE_MS = 30_000; // cât așteptăm un deconectat la „Gata”
+const SUGGESTIONS = 15; // câte răspunsuri necontestate ale unui jucător devin propuneri, pe rundă
 
 const IN_ROUND = ["starting", "playing", "grace", "collecting"];
 
@@ -28,7 +30,8 @@ const rulesOf = (room) => RULES[room.mode];
  *   times()       ce ține minte despre timpul răspunsurilor
  *   score(results, totals)               puncte în plus peste cele din scoring.js
  *   reveal(room, i)                      ce mai trebuie să știe telefoanele despre prezentarea categoriei `i`
- *   view(room)                           ce mai văd toți
+ *   view(room), mine(room, id)           ce mai văd toți; ce mai vede doar `id`
+ *   pick(room, id, msg, now), check(room, now), leave(room, id)   votul de dinaintea rundei, la Maraton
  *   contests                             câte contestații poate deschide un jucător într-o rundă
  */
 export function roundGame(mode, rules) {
@@ -60,7 +63,7 @@ const blank = () => ({
 function startRound(room, now) {
   if (online(room).length < MIN_PLAYERS) return { error: `E nevoie de minimum ${MIN_PLAYERS} jucători conectați.` };
   if (!room.round) room.game = newGame(now, room.mode);
-  else if (room.game) addRound(room.game, room);
+  else if (room.game) archive(room);
   const { deal, empty = () => ({}), times = () => ({ seen: 0, at: {} }) } = rulesOf(room), sheets = (f) => Object.fromEntries(active(room).map((p) => [p.id, f()]));
   Object.assign(room, {
     seq: room.seq + 1,
@@ -125,7 +128,7 @@ function scoreIfComplete(room, now) {
 }
 
 function finishRound(room, now) {
-  const cells = judge(room);
+  const cells = judge(room, room[WORDS]);
   const order = {}; // cum apar jucătorii la fiecare categorie: în ordinea în care au terminat, cei fără răspuns la urmă
   for (const [cat, row] of Object.entries(cells)) {
     if (Array.isArray(Object.values(row)[0])) { // Maraton: fiecare răspuns din listă are clipa lui
@@ -216,9 +219,23 @@ function closeVote(room, contest) {
   if (yes < no) room.accepted[cat] = others;
   else if (same[0].status === "unknown") {
     room.accepted[cat] = [...others, id];
-    room.proposals.push({ category: cat, id, name: same[0].value.trim() });
+    room.proposals.push({ category: cat, id, name: same[0].value.trim(), voted: true, game: room.game?.id, n: room.round, forms: same.map((c) => c.value.trim()) });
   }
   settle(room);
+}
+
+/** Runda s-a încheiat: intră în fișa partidei, iar necunoscutele pe care nu le-a contestat nimeni devin propuneri. */
+function archive(room) {
+  addRound(room.game, room);
+  const found = new Map(), count = {};
+  for (const cat in room.results.cells) for (const [player, c] of entriesOf(room.results.cells, cat)) {
+    if (!c.provisional || c.voted !== undefined || c.repeat || c.id.length > 40 || !/[a-z]{3}/.test(c.id)) continue;
+    if ((count[player] = (count[player] ?? 0) + 1) > SUGGESTIONS) continue;
+    const at = `${cat} ${c.id}`, name = c.value.trim();
+    if (!found.has(at)) found.set(at, { category: cat, id: c.id, name, voted: false, game: room.game.id, n: room.round, forms: [] });
+    found.get(at).forms.push(name);
+  }
+  room.proposals.push(...found.values());
 }
 
 /** Runda următoare sau, după ultima, podiumul. */
@@ -234,7 +251,7 @@ const isLastRound = (room) => room.settings.rounds > 0 && room.round >= room.set
 /** Punctajul e definitiv: partida intră o singură dată la salvat. */
 function finish(room, now) {
   if (room.game) {
-    addRound(room.game, room);
+    archive(room);
     room.saves.push(closeGame(room.game, room, now));
     room.game = null;
   }
@@ -258,6 +275,7 @@ function advanceIfReady(room, now) {
 
 /** Cineva a plecat, s-a deconectat sau a trecut timpul: mergem mai departe dacă nu mai e pe cine aștepta. */
 function check(room, now) {
+  rulesOf(room).check?.(room, now);
   scoreIfComplete(room, now);
   if (room.phase === "results") runVotes(room, now);
   return advanceIfReady(room, now);
@@ -271,6 +289,7 @@ function expire(room, now) {
 }
 
 function leave(room, id) {
+  rulesOf(room).leave?.(room, id);
   delete room.answers[id];
   room.ready = room.ready.filter((x) => x !== id);
 }
@@ -280,6 +299,7 @@ const keeps = (room, p) => Boolean(p.score) || inResults(room, p.id);
 /** Comenzile din timpul partidei. Întoarce { error }, { quiet: true } (doar salvare) sau nimic. */
 function command(room, id, msg, now, ticked) {
   if (["answers", "stop"].includes(msg.t)) return rulesOf(room).play(room, id, msg, now, ticked);
+  if (msg.t === "pick") return rulesOf(room).pick?.(room, id, msg, now);
 
   if (["ready", "contest", "vote"].includes(msg.t)) {
     if (room.phase !== "results") return;
@@ -358,4 +378,4 @@ const seat = (room, p) => ({
   ready: room.ready.includes(p.id),
 });
 /** Ce vede doar jucătorul `id`. */
-const mine = (room, id) => ({ voted: id in room.ballots });
+const mine = (room, id) => ({ voted: id in room.ballots, ...rulesOf(room).mine?.(room, id) });

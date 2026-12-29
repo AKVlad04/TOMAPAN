@@ -1,6 +1,7 @@
 // Statisticile și istoricul contului: patru pagini într-un ecran, plus partida deschisă rundă cu rundă.
 import { BOLT, CROWN, ICON, TINT, guy } from "./art.js";
 import { $, $$, calm, clamp, count, esc, fitText, html } from "./ui.js";
+import { LIBRARY } from "./shared/categories.js";
 import { CATEGORIES, ENOUGH, LETTERS } from "./shared/rules.js";
 import { GAMES } from "./shared/games.js";
 
@@ -265,7 +266,7 @@ export const statsScreens = ({ api, show, user, top, greet, pager, play }) => ({
       const answer = (r, cat, contest) => (a) => {
         const p = by(a.seat), voted = a.status === "valid" && (a.points || g.mode !== "classic") ? null : contest(a); // votul despre o formă greșită nu privește forma din dicționar
         const note = voted ? { accepted: "Acceptat prin vot", rejected: "Respins prin vot", tie: "Vot la egalitate" }[voted.verdict]
-          : { corrected: `Corectat: ${a.name}`, unknown: "Nu e în dicționar", invalid: `Nu se potrivește la ${letterAt(r, cat)}` }[a.status] ?? (a.status === "valid" && !a.points ? (g.mode === "maraton" ? "Repetat" : g.mode === "unic" ? "Scris și de altcineva" : "") : "");
+          : { corrected: `Corectat: ${a.name}`, unknown: "Nu e în dicționar", provisional: "Trecut necontestat", invalid: letterAt(r, cat) ? `Nu se potrivește la ${letterAt(r, cat)}` : "Nu se potrivește" }[a.status] ?? (a.status === "valid" && !a.points ? (g.mode === "maraton" ? "Repetat" : g.mode === "unic" ? "Scris și de altcineva" : "") : "");
         return `<li class="p${a.points}${a.seat === g.me ? " mine" : ""}${a.status === "empty" ? " blank" : ""}">${guy(p.char, a.points >= 10 ? "win" : a.points ? "happy" : "worry")}<span class="t"><small>${nameOf(p)}</small><em>${esc(a.value) || "nimic"}</em>${note ? `<small class="v${voted ? " vote" : ""}">${esc(note)}</small>` : ""}</span><b>${a.points}${a.bonus ? `<i class="foc">+${a.bonus}</i>` : ""}</b></li>`;
       };
       const round = (r) => {
@@ -274,9 +275,9 @@ export const statsScreens = ({ api, show, user, top, greet, pager, play }) => ({
         const stop = r.stop && by(r.stop);
         return `<section class="scroll"><header class="rh"><b>${signOf(r)}</b><p><strong>Runda ${r.n} din ${g.rounds.length}</strong><span>${stop ? (stop.seat === g.me ? "Ai apăsat STOP" : `${esc(stop.name)} a apăsat STOP`) : "Până la expirarea timpului"}</span></p></header>
           <ul class="took">${present.map((p) => `<li>${guy(p.char, p.sum === present[0].sum && p.sum ? "win" : "calm")}<b>${p.sum}</b><span>${nameOf(p)}</span></li>`).join("")}</ul>
-          ${CATEGORIES.map(({ id, label }) => {
+          ${[...CATEGORIES, ...g.cats, ...LIBRARY.filter((c) => !CATEGORIES.some((x) => x.id === c.id) && !g.cats.some((x) => x.id === c.id))].map(({ id, label, art }) => {
             const rows = answers.filter((a) => a.cat === id), contest = (a) => g.contests.find((c) => c.n === r.n && c.cat === id && c.key === a.key);
-            return rows.length ? `<h3><span class="tile">${ICON[id]}</span>${label}${r.letter.length > 1 ? ` cu ${letterAt(r, id)}` : ""}</h3><ul class="versus">${rows.map(answer(r, id, contest)).join("")}</ul>` : "";
+            return rows.length ? `<h3><span class="tile">${ICON[id] ?? `<img src="/img/obj/${art}.webp" alt="">`}</span>${label}${r.letter.length > 1 ? ` cu ${letterAt(r, id)}` : ""}</h3><ul class="versus">${rows.map(answer(r, id, contest)).join("")}</ul>` : "";
           }).join("")}</section>`;
       };
       ctx.$(".top h1").textContent = when(g.at, { long: true });

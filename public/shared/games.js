@@ -1,5 +1,6 @@
 // Catalogul jocurilor, comun serverului și interfeței: ce scrie pe prezentare, câți jucători și ce se poate configura.
 // Un joc devine jucabil când primește `settings` aici, un motor în src/games/ și ecrane în public/games/.
+import { DOMAINS } from "./categories.js";
 import { CATEGORIES, SETTINGS } from "./rules.js";
 
 export const GAMES = {
@@ -37,12 +38,15 @@ export const GAMES = {
   },
   maraton: {
     name: "Maraton", short: "O categorie, cât mai multe răspunsuri.", players: [2, 10], minutes: 5,
-    settings: { category: { options: ["mix", ...CATEGORIES.map((c) => c.id)], default: "mix" }, seconds: { options: [30, 60, 90, 120, 150, 180], default: 60 }, rounds: { options: [1, 2, 3, 5], default: 3 } },
-    long: "O singură categorie, orice literă. Scrii, trimiți, scrii iar, până se termină timpul.",
+    // `without` e o listă: domeniile scoase de gazdă; cel puțin unul rămâne
+    settings: { without: { options: Object.keys(DOMAINS), many: true, default: [] }, seconds: { options: [30, 60, 90, 120, 150, 180], default: 60 }, rounds: { options: [1, 2, 3, 5], default: 3 } },
+    long: "Votați în secret o categorie din trei. Apoi scrii, trimiți, scrii iar, fără nicio literă impusă, până se termină timpul.",
     rules: [
+      "Votul durează zece secunde. La egalitate alege norocul, iar dacă majoritatea cere „Altele”, vin alte trei categorii.",
       "10 puncte pentru un răspuns bun pe care nu l-a mai dat nimeni, 5 dacă l-a mai scris cineva.",
       "Răspunsurile greșite nu te costă nimic, dar afli de ele abia la final.",
       "Același răspuns scris de două ori, chiar și sub alt nume, se numără o singură dată.",
+      "La categoriile deschise, ce nu știe dicționarul trece, dacă nu contestă nimeni.",
       "La final, fiecare poate pune la vot cel mult trei răspunsuri pe rundă.",
     ],
   },
@@ -58,4 +62,6 @@ export const GAMES = {
 
 /** Restul catalogului e doar prezentat, cu „În curând”. */
 export const playable = (mode) => Object.hasOwn(GAMES, mode) && Boolean(GAMES[mode].settings);
+/** O listă e bună dacă are doar valori din catalog, fără repetări, și mai lasă ceva de jucat. */
+export const allowed = ({ options, many }, value) => (many ? Array.isArray(value) && value.length < options.length && new Set(value).size === value.length && value.every((v) => options.includes(v)) : options.includes(value));
 export const defaults = (mode) => Object.fromEntries(Object.entries(GAMES[mode].settings).map(([k, s]) => [k, s.default]));

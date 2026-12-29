@@ -1,6 +1,7 @@
 // Jocurile pe runde, pe telefon: extragerea, runda cu STOP, prezentarea, rezultatele, votul, clasamentul și podiumul.
 // Contractul cu app.js: modulul fiecărui joc dă `OPTIONS` și `summary` pentru reguli, iar `create(kit)`: `screens`, `route(open)`, `welcome(msg)`, `update(state, before, me)`, `message(msg)`, `save()` și `reset()`.
 import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NOTE, MIN_PLAYERS, REASONS, REVEAL, canContest, countFilled, entriesOf, inDictionary, isRight, lengthOf, stopRule } from "../shared/rules.js";
+import { LIBRARY } from "../shared/categories.js";
 import { CROWN, ICON, TINT, guy } from "../art.js";
 import { EXIT, mood, pager } from "../flat.js";
 import { drawReveal, fontsReady, table } from "../reveal.js";
@@ -15,7 +16,9 @@ export const RULE = {
   difficulty: { name: "Litere", text: (v) => (v === "normal" ? "Normale" : "Și dificile"), say: (v) => (v === "normal" ? "litere normale" : "și litere dificile") },
 };
 export const summaryOf = (options) => (settings) => Object.entries(options).map(([k, { say }]) => say(settings[k])).join(", ");
-export const catOf = (id) => CATEGORIES.find((c) => c.id === id) ?? { id, label: id, one: id };
+export const catOf = (id) => CATEGORIES.find((c) => c.id === id) ?? LIBRARY.find((c) => c.id === id) ?? { id, label: id, one: id };
+/** Semnul unei categorii: iconița celor originale, altfel obiectul ei 3D. */
+export const signOf = ({ id, art }) => ICON[id] ?? `<img class="semn" src="/img/obj/${art}.webp" alt="">`;
 
 /** Ceilalți jucători din rundă și câte răspunsuri au; cine mai dă unul sare. Întoarce funcția care îi aduce la zi. */
 export function rivals(t, box) {
@@ -55,6 +58,8 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
   const onlineCount = () => state.players.filter((p) => p.online).length;
   const isPlaying = () => state.phase === "playing" || state.phase === "grace";
   const isLastRound = () => state.settings.rounds > 0 && state.round >= state.settings.rounds;
+  /** La Maraton categoriile vin cu starea: administratorul le poate schimba și fără o versiune nouă a aplicației. */
+  const infoOf = (id) => state.cats?.[id] ?? catOf(id);
   /** Litera categoriei; la Fulger diferă, la Maraton lipsește. */
   const letterOf = (cat) => state.results.letters?.[cat] ?? state.results.letter;
   /** Răspunsul unui jucător la o categorie; `k`: al câtelea, la Maraton. */
@@ -75,7 +80,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
   function report({ cat, of, k }) {
     const box = $("#report"), c = cellOf(cat, of, k);
     $("p", box).textContent = `Ce e greșit la „${written(c)}”?`;
-    $("small", box).textContent = `${catOf(cat).label}, în dicționar: ${c.name}. Punctele din partidă nu se schimbă.`;
+    $("small", box).textContent = `${infoOf(cat).label}, în dicționar: ${c.name}. Punctele din partidă nu se schimbă.`;
     $("form", box).innerHTML = `${Object.entries(REASONS).map(([id, text]) => `<button value="${id}"${id === "other" ? ' type="button"' : ""}>${text}</button>`).join("")}<button value="">Renunță</button>`;
     // „Alt motiv” cere întâi o explicație, care poate rămâne goală.
     $("[type=button]", box).onclick = () => {
@@ -96,7 +101,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
   const VERDICT = {
     valid: (c) => (c.name && c.name.toLowerCase() !== c.value.trim().toLowerCase() ? `Corect: ${c.name}` : "Corect"),
     corrected: (c) => `Corectat: ${c.name}`,
-    unknown: () => "Nu e în dicționar",
+    unknown: (c) => (c.provisional ? "Nu e în dicționar, dar trece dacă nu contestă nimeni" : "Nu e în dicționar"),
     invalid: (c, cat) => (letterOf(cat) ? `Nu se potrivește la ${letterOf(cat)}` : "Nu se potrivește"),
     empty: () => "Fără răspuns",
   };
@@ -399,12 +404,12 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
     },
 
     vote(ctx) {
-      const { n } = state.vote, contest = state.contests[n], { cat } = contest, label = catOf(cat).label;
+      const { n } = state.vote, contest = state.contests[n], { cat } = contest, { label } = infoOf(cat), place = /^\S+\p{Lu}/u.test(label) ? label : label[0].toLowerCase() + label.slice(1);
       const about = entriesOf(state.results.cells, cat).filter(([, c]) => c.id === contest.id && canContest(c)), authors = state.results.players.filter((p) => about.some(([id]) => id === p.id)), [[, x]] = about, letter = letterOf(cat);
       const eligible = state.vote.voters.includes(me), fixed = x.status === "corrected";
       const who = authors.some((p) => p.id === me) ? "răspunsul tău" : `${fixed ? "" : "zice "}${esc(listNames(authors.slice(0, 2).map((p) => p.name)))}${authors.length > 2 ? ` și încă ${authors.length - 2}` : ""}`;
       const forms = [...new Set(about.map(([, c]) => `„${written(c)}”`))];
-      ctx.el.innerHTML = `<header class="vh"><span class="tile">${ICON[cat]}</span><h1>${fixed ? "Acceptăm corectura?" : `Merge la ${label.toLowerCase()}${letter ? ` cu ${letter}` : ""}?`}</h1><strong role="timer"></strong></header><div class="fuse"><i></i></div><div class="sign"><b>${esc(judged(x))}</b></div><div class="by">${authors.slice(0, 3).map((p) => guy(p.char, "worry")).join("")}<span>${who}${fixed ? `, scris ${esc(listNames(forms))}` : ""}</span><a href="https://www.google.com/search?q=${encodeURIComponent(`${judged(x)} ${label}`)}" target="_blank" rel="noopener noreferrer">${ICON.search}Google</a></div>
+      ctx.el.innerHTML = `<header class="vh"><span class="tile">${signOf(infoOf(cat))}</span><h1>${fixed ? "Acceptăm corectura?" : `Merge la ${place}${letter ? ` cu ${letter}` : ""}?`}</h1><strong role="timer"></strong></header><div class="fuse"><i></i></div><div class="sign"><b>${esc(judged(x))}</b></div><div class="by">${authors.slice(0, 3).map((p) => guy(p.char, "worry")).join("")}<span>${who}${fixed ? `, scris ${esc(listNames(forms))}` : ""}</span><a href="https://www.google.com/search?q=${encodeURIComponent(`${judged(x)} ${label}`)}" target="_blank" rel="noopener noreferrer">${ICON.search}Google</a></div>
         <div class="urn" aria-hidden="true"></div><p class="tally" role="status"></p><div class="ring2"><button class="no" data-bleed><span>Respinge</span></button><button class="yes" data-bleed><span>Acceptă</span></button></div>`;
       const sign = ctx.$(".sign b"), urn = ctx.$(".urn"), tally = ctx.$(".tally"), buttons = ctx.$$(".ring2 button");
       fitText(sign, 74, 22, () => ctx.el.clientWidth - 34);
@@ -572,7 +577,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
 
   const own = game({
     get state() { return state; }, get me() { return me; }, get draft() { return draft; },
-    sendAnswers, serverNow, self, isHost, nameOf, send, note, isPlaying, secondsLeft, roundOf, points, written, verdict, actionOn, contestOf, report,
+    sendAnswers, serverNow, self, isHost, nameOf, send, note, isPlaying, secondsLeft, roundOf, points, written, verdict, actionOn, route, infoOf, contestOf, report,
     showStandings() { after = "standings"; route(); },
     /** Trimite ce s-a scris peste cel mult `ms`. */
     saveSoon(ms) { saveTimer ??= setTimeout(sendAnswers, ms); },
@@ -585,7 +590,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
     screens: { ...screens, ...own.screens },
     route(open) {
       const { phase, seq } = state, now = screen();
-      if (own.play && ["playing", "collecting"].includes(phase)) return open(own.play, seq);
+      if (own.play && ["choosing", "playing", "collecting"].includes(phase)) return open(own.play, seq);
       if (phase === "starting" || (phase === "playing" && drawnSeq !== seq && state.startedAt > serverNow())) return open("draw", seq);
       if (isPlaying() || phase === "collecting") return open("round", seq, now?.name === "draw");
       if (phase === "finished") return open("podium", seq);

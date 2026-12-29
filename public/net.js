@@ -1,5 +1,5 @@
 // Conexiunile cu serverul (camera și prezența): reconectare automată și detectarea legăturilor moarte.
-const FATAL = [4001, 4003, 4004]; // înlocuit de altă filă, refuzat, cameră inexistentă
+const FATAL = [4001, 4003, 4004, 4005]; // înlocuit de altă filă, refuzat, cameră inexistentă, nume indisponibil
 
 /** `hello`: primul mesaj trimis, dacă e nevoie de unul. `slowest`: pauza cea mai lungă dintre două încercări. */
 export function connect({ path, hello, ping = 10_000, slowest = 5000, onMessage, onOnline, onClosed }) {
@@ -31,7 +31,7 @@ export function connect({ path, hello, ping = 10_000, slowest = 5000, onMessage,
       ws = null;
       if (FATAL.includes(e.code)) {
         stop();
-        return onClosed(e.reason);
+        return onClosed(e.reason, e.code);
       }
       onOnline(false);
       retry = setTimeout(open, Math.min(slowest, 500 * 2 ** attempts++));
