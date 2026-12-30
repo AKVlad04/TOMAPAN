@@ -20,12 +20,14 @@ export const heart = (cls = "") => `<img class="${cls}" src="/img/obj/inima.webp
  * `game`: ce are jocul lui:
  *   color(state)               culoarea scenei
  *   scene(stage)               face scena și întoarce { fit(W, H), update(before), frame(now, dt), guyOf(id), slip(id) }; toate în afară de update sunt opționale
- *   everyone                   tribuna îi arată pe toți, nu doar pe cei care privesc; tag(p): ce scrie sub fiecare
+ *   everyone                   de la câți jucători îi arată tribuna pe toți, nu doar pe cei care privesc; tag(p): ce scrie sub fiecare
+ *   order(a, b), look(p, state)  opțional: ordinea din tribună și expresia fiecăruia
  *   turn(state, me)            { mine, hint }: poate răspunde acum? ce scrie în câmp?
  *   strip(state, me)           rândul de deasupra câmpului
  *   hands(state, me)           opțional: „scrie”, „reactii” sau „panou”, adică butoanele lui, date de panel(state, me, t)
  *   watches(state, p)          opțional: jucătorii din joc care acum doar privesc, din tribună
  *   fast                       câmpul se golește la trimitere, fără să aștepte verdictul
+ *   why(msg, t)                opțional: motivul unui răspuns respins, unde nu e cel obișnuit; once: după o greșeală câmpul rămâne gol
  *   score(n)                   ce înseamnă scorul, pe podium
  */
 export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serverNow, self, isHost, nameOf, user, social, post }, game) {
@@ -110,8 +112,8 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
         why.hidden = true;
         return replay(hands, "bine");
       }
-      why.textContent = msg.why === "used" ? (msg.by === me ? `Ai mai dat „${msg.value}”` : `„${msg.value}” e luat de ${called(msg.by)}`)
-        : msg.why === "letter" ? `„${msg.value}” nu merge la ${state.letter}` : `„${msg.value}” nu e în dicționar`;
+      why.textContent = game.why?.(msg, t) ?? (msg.why === "used" ? (msg.by === me ? `Ai mai dat „${msg.value}”` : `„${msg.value}” e luat de ${called(msg.by)}`)
+        : msg.why === "letter" ? `„${msg.value}” nu merge la ${state.letter}` : `„${msg.value}” nu e în dicționar`);
       said.textContent = why.textContent;
       why.hidden = false;
       replay(why, "nou");
@@ -119,6 +121,7 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
       why.t = ctx.after(2400, () => { why.hidden = true; });
       shake(hands);
       scene.slip?.(me);
+      if (game.once) return void (input.value = "");
       if (game.fast && !input.value) input.value = msg.value; // de corectat, dacă n-a început altul
       if (input.value.trim() === msg.value) input.select();
     };
@@ -128,13 +131,17 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
     let standKey = "";
     const drawStand = () => {
       const leaving = state.phase === "outcome" ? state.event?.out ?? [] : []; // cât încă se vede pe scenă, nu e și în tribună
-      const people = state.players.filter((p) => (game.everyone && state.players.length > 2) || game.watches?.(state, p) || (!p.alive && !leaving.includes(p.id))), key = JSON.stringify(people.map((p) => [p.id, p.char, p.name, p.alive, p.online, p.lives, p.score]));
+      const people = state.players.filter((p) => state.players.length >= game.everyone || game.watches?.(state, p) || (!p.alive && !leaving.includes(p.id))), look = (p) => game.look?.(p, state) ?? "happy";
+      if (game.order) people.sort(game.order);
+      const key = JSON.stringify(people.map((p) => [p.id, p.char, p.name, p.alive, p.online, game.tag?.(p, state), look(p)]));
       if (key === standKey) return;
       standKey = key;
+      const from = new Map(ctx.$$(".tribuna [data-s]").map((d) => [d.dataset.s, d.offsetLeft]));
       const busy = new Map(ctx.$$(".tribuna [data-s]").map((d) => [d.dataset.s, $(".g", d)]).filter(([, g]) => g.busy));
       stand.style.setProperty("--n", people.length);
-      stand.innerHTML = people.map((p) => `<div data-s="${p.id}" class="${p.alive ? "" : "iesit"}${p.online ? "" : " dus"}${p.id === me ? " eu" : ""}" style="--c:${TINT[p.char]}">${guy3d(p.char, "happy", { size: "mid" })}<b>${p.alive && game.tag ? game.tag(p) : ""}<span>${p.id === me ? "Tu" : esc(p.name)}</span></b></div>`).join("");
+      stand.innerHTML = people.map((p) => `<div data-s="${p.id}" class="${p.alive ? "" : "iesit"}${p.online ? "" : " dus"}${p.id === me ? " eu" : ""}" style="--c:${TINT[p.char]}">${guy3d(p.char, look(p), { size: "mid" })}<b>${p.alive && game.tag ? game.tag(p, state) : ""}<span>${p.id === me ? "Tu" : esc(p.name)}</span></b></div>`).join("");
       for (const [id, g] of busy) $(`[data-s="${CSS.escape(id)}"] .g`, stand)?.replaceWith(g);
+      if (game.order && !calm) for (const d of stand.children) { const x = (from.get(d.dataset.s) ?? d.offsetLeft) - d.offsetLeft; if (x) d.animate([{ transform: `translateX(${x}px)` }, {}], { duration: 380, easing: "cubic-bezier(.2,.9,.3,1)" }); }
     };
 
     const fit = () => {

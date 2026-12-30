@@ -1,0 +1,355 @@
+## Mamifer
+Girafă = Giraffa; Giraffe | 1 | Girafă
+E un animal erbivor din Africa.
+Doarme foarte puțin, uneori mai puțin de două ore pe zi.
+Are limba închisă la culoare, lungă de aproape jumătate de metru.
+Are la gât tot șapte vertebre, ca omul.
+E cel mai înalt animal de pe uscat.
+
+Elefant = Elephant; Elefant african; Elefant asiatic | 1 | Elefant
+Trăiește în grupuri conduse de o femelă.
+Puiul stă în burtă aproape doi ani.
+Se răcorește dând din urechi.
+E vânat pentru fildeș.
+E cel mai mare animal de pe uscat.
+
+Urs polar = Ursul polar; Urs alb; Polar bear | 1 | Urs polar
+Sub blană are pielea neagră.
+Poate înota zeci de kilometri fără oprire.
+Vânează mai ales foci.
+Nu se întâlnește niciodată în natură cu pinguinii.
+Trăiește pe gheața din Arctica.
+
+Leu = Lion; Lioaică | 1 | Leu
+Doarme până la 20 de ore pe zi.
+La specia lui, femelele vânează cel mai des.
+Trăiește în grup, spre deosebire de alte feline.
+Masculul are coamă.
+I se spune „regele animalelor”.
+
+Tigru = Tiger; Tigru siberian; Tigru bengalez | 1 | Tigru
+Îi place apa și înoată foarte bine.
+Trăiește în Asia, de obicei singur.
+E cea mai mare felină din lume.
+Shere Khan din „Cartea Junglei” e unul dintre ei.
+Are blana portocalie cu dungi negre.
+
+Ghepard = Cheetah | 1 | Ghepard
+Nu poate să ragă; în schimb, toarce.
+Are pe față două dungi negre ca niște lacrimi.
+Obosește după o cursă de câteva sute de metri.
+E o felină cu pete, din Africa.
+E cel mai rapid animal de pe uscat.
+
+Balenă albastră = Balena albastră; Blue whale | 1 | Balenă albastră
+Se hrănește cu animale foarte mici.
+Inima ei cântărește mai mult decât un om.
+Puiul ei ia în greutate zeci de kilograme pe zi.
+Trăiește în ocean, dar respiră aer.
+E cel mai mare animal care a existat vreodată.
+
+Delfin = Dolphin | 1 | Delfin
+Doarme cu o jumătate de creier odată.
+Se orientează prin ecouri.
+E mamifer, deși seamănă cu un pește.
+E considerat unul dintre cele mai inteligente animale.
+Flipper, din filme, era unul.
+
+Liliac = Bat; Lilieci | 2 | en:Bat
+Iarna hibernează, agățat în grupuri mari.
+O singură noapte îi ajunge ca să mănânce sute de insecte.
+Se orientează în întuneric prin ultrasunete.
+Are același nume ca un arbust înflorit primăvara.
+E singurul mamifer care zboară cu adevărat.
+
+Cangur = Kangaroo | 1 | Cangur
+Când se naște, e cât o boabă de fasole.
+Se folosește de coadă ca să își țină echilibrul.
+Apare pe stema țării lui.
+Femela își poartă puiul într-un buzunar.
+Se deplasează prin sărituri și trăiește în Australia.
+
+Koala = Ursul koala; Urs koala | 2 | Koala
+Doarme până la 20 de ore pe zi.
+Are amprente foarte asemănătoare cu ale omului.
+Nu e urs, deși mulți îi spun așa.
+Mănâncă aproape numai frunze de eucalipt.
+E un marsupial cu blană gri din Australia.
+
+Panda = Urs panda; Ursul panda; Panda uriaș; Panda gigant | 1 | en:Giant panda
+Petrece peste zece ore pe zi mâncând.
+Când se naște, are cam 100 de grame.
+E simbolul organizației WWF.
+Mănâncă aproape numai bambus.
+E un urs alb-negru din China.
+
+Castor = Beaver; Castori | 2 | Castor
+Dinții îi cresc toată viața.
+Are dinți portocalii, întăriți cu fier.
+Coada îi e lată și acoperită cu solzi.
+Taie copaci fără unelte.
+E animalul care construiește baraje.
+
+Arici = Hedgehog | 1 | Arici
+E activ mai ales noaptea.
+Hibernează toată iarna.
+Nu e bine să îi dai lapte, deși mulți fac asta.
+Un personaj albastru și rapid din jocuri e din specia lui.
+Când se sperie, se face ghem cu țepi.
+
+Lup = Wolf | 1 | Lup
+Trăiește în grupuri cu reguli stricte.
+Poate alerga zeci de kilometri într-o noapte.
+Pe steagul dacilor era capul lui.
+E strămoșul câinelui.
+În poveste, o păcălește pe Scufița Roșie.
+
+Vulpe = Fox; Vulpe roșie | 1 | Vulpe roșie
+Trăiește aproape peste tot, chiar și în orașe.
+Iarna prinde șoareci ascunși sub zăpadă, sărind în bot.
+În povești e mereu șireată.
+Doarme într-o vizuină și are coada stufoasă.
+În povestea lui Creangă, îl păcălește pe urs.
+
+Urs brun = Urs; Ursul brun; Bear; Urs carpatin | 1 | Urs brun
+Are un miros mult mai bun decât câinele.
+Mănâncă aproape orice, de la fructe la pește.
+România are una dintre cele mai mari populații ale lui din Europa.
+Îl vezi des cerșind pe Transfăgărășan.
+Iarna doarme în bârlog.
+
+Rinocer = Rhinoceros; Rinocer alb; Rinocer negru | 2 | Rinocer
+Vede slab, dar aude și miroase foarte bine.
+Se tăvălește în noroi ca să se apere de insecte.
+Specia lui albă nu e deloc albă.
+E vânat ilegal pentru ceva făcut din aceeași substanță ca unghiile.
+Are unul sau două coarne pe bot.
+
+Hipopotam = Hippopotamus; Hipopotami | 1 | Hipopotam
+Pielea lui elimină un lichid roșiatic, ca o cremă de soare.
+E unul dintre cele mai periculoase animale din Africa.
+Numele lui înseamnă „cal de râu”.
+Stă toată ziua în apă.
+Poate deschide gura la aproape 150 de grade.
+
+Cămilă = Dromader; Camel; Cămilă bactriană | 1 | Cămilă
+Poate închide nările când vrea.
+Bea peste o sută de litri de apă dintr-odată.
+Are gene lungi, pe mai multe rânduri.
+I se spune „corabia deșertului”.
+Are una sau două cocoașe.
+
+Zebră = Zebra | 1 | Zebră
+Nu a putut fi domesticită ca rudele ei.
+Trăiește în turme, în savana africană.
+Numele ei îl poartă și o trecere pentru pietoni.
+E rudă cu calul și măgarul.
+Are dungi albe și negre.
+
+Leneș = Sloth; Leneșul | 2 | Leneș
+Coboară din copac cam o dată pe săptămână.
+În blana lui cresc alge.
+Trăiește în pădurile din America Centrală și de Sud.
+Sid din „Epoca de gheață” e unul.
+Se mișcă atât de încet încât numele i se potrivește perfect.
+
+## Pasăre
+Pinguin = Penguin; Pinguin imperial | 1 | Pinguin
+Are pene, dar mulți uită că e pasăre.
+La unele specii, tatăl stă pe ou luni întregi.
+Trăiește aproape numai în emisfera sudică.
+Nu zboară, dar înoată excelent.
+Pare îmbrăcat în frac.
+
+Struț = Ostrich | 1 | Struț
+Are doar două degete la fiecare picior.
+Ochiul lui e mai mare decât creierul.
+Face cele mai mari ouă dintre păsări.
+Nu își bagă, de fapt, capul în nisip.
+E cea mai mare pasăre din lume și nu zboară.
+
+Colibri = Pasărea colibri; Hummingbird; Pasărea muscă | 2 | Colibri
+Trăiește doar pe continentul american.
+Inima îi poate bate de peste o mie de ori pe minut.
+Se hrănește mai ales cu nectar.
+E singura pasăre care zboară și cu spatele.
+E printre cele mai mici păsări din lume.
+
+Cuc = Cucul; Cuckoo | 2 | Cuc
+Își petrece iarna în Africa.
+Mai mult îl auzi decât îl vezi.
+Își spune singur numele.
+Un ceas de perete i-a preluat cântecul.
+Își lasă ouăle în cuiburile altor păsări.
+
+Barză = Cocostârc; Stork | 2 | Barză albă
+Se întoarce în fiecare primăvară la același cuib.
+Nu are glas: comunică pocnind din cioc.
+Mănâncă broaște, șoareci și insecte.
+Își face cuibul pe stâlpi și pe hornuri.
+În povești, ea aduce copiii.
+
+Bufniță = Buhă; Cucuvea; Owl | 1 | Bufniță
+Nu își poate mișca ochii în orbite.
+Poate roti capul cu 270 de grade.
+Zboară aproape fără zgomot.
+E simbolul înțelepciunii.
+Harry Potter are una albă, pe nume Hedwig.
+
+Flamingo = Pasărea flamingo | 1 | Flamingo
+Când iese din ou, e gri.
+Doarme adesea într-un picior.
+Trăiește în colonii de mii de exemplare.
+Mănâncă ținând capul cu susul în jos.
+Culoarea roz îi vine de la mâncare.
+
+Ciocănitoare = Ghionoaie; Woodpecker | 2 | Ciocănitoare
+Are limba atât de lungă încât i se înfășoară în jurul craniului.
+Își face casa în trunchiul copacilor.
+Lovește de până la 20 de ori pe secundă.
+I se spune „doctorul pădurii”.
+Woody, din desenele animate, e una.
+
+## Reptilă, amfibian sau pește
+Crocodil = Crocodile | 1 | Crocodil
+Neamul lui a supraviețuit dinozaurilor.
+Înghite pietre, care îl ajută la digestie.
+La el, temperatura cuibului hotărăște dacă ies masculi sau femele.
+Când i se vede al patrulea dinte de jos cu gura închisă, nu e aligator.
+Se spune că varsă lacrimi false.
+
+Cameleon = Chameleon | 2 | Cameleon
+Își poate mișca ochii separat unul de altul.
+Limba lui poate fi mai lungă decât corpul.
+Jumătate dintre specii trăiesc în Madagascar.
+Pascal, din filmul „Rapunzel”, e unul.
+E șopârla care își schimbă culoarea.
+
+Țestoasă = Broască țestoasă; Turtle; Tortoise | 1 | Broască țestoasă
+Unele exemplare au trăit peste 150 de ani.
+Nu are dinți, ci un fel de cioc.
+A câștigat o cursă celebră cu un iepure.
+Leonardo și Michelangelo sunt două, în desene animate.
+Își poartă casa în spate.
+
+Rechin = Marele rechin alb; Shark | 1 | Rechin
+Există de dinaintea dinozaurilor.
+Nu are oase, ci cartilaje.
+Pierde mii de dinți într-o viață și îi cresc mereu alții.
+Simte o picătură de sânge de la distanță.
+E personajul din filmul „Fălci”.
+
+Căluț de mare = Cal de mare; Seahorse; Hipocamp | 2 | Căluț de mare
+Înoată în picioare și foarte încet.
+E pește, deși nu pare.
+La el, tatăl poartă puii într-un buzunar.
+Se ține de alge cu coada.
+Are capul ca al unui animal de la fermă.
+
+Caracatiță = Octopus; Caracatițe | 1 | Caracatiță
+Are trei inimi.
+Sângele ei e albastru.
+Poate trece prin orice gaură cât ciocul ei.
+Când se sperie, lasă în urmă un nor de cerneală.
+Are opt brațe cu ventuze.
+
+Meduză = Jellyfish; Meduze | 1 | Meduză
+Nu are creier, inimă sau oase.
+Corpul ei e aproape în întregime apă.
+Exista înainte de dinozauri.
+Poartă numele unui monstru cu șerpi în loc de păr.
+Dacă o atingi în mare, te ustură.
+
+## Insectă sau gânganie
+Albină = Bee; Albine; Albina meliferă | 1 | Albină
+Are cinci ochi.
+Le arată surorilor drumul printr-un dans.
+După ce înțeapă un om, de obicei moare.
+Trăiește într-o familie condusă de o regină.
+Ea face mierea.
+
+Furnică = Ant; Furnici | 1 | Furnică
+Se găsește pe aproape toate continentele, mai puțin Antarctica.
+Comunică mai ales prin mirosuri.
+Trăiește într-o colonie cu o regină.
+Poate căra de câteva zeci de ori greutatea ei.
+În fabulă, ea strânge pentru iarnă, iar greierele cântă.
+
+Buburuză = Gărgăriță; Mămăruță; Vaca domnului; Ladybug | 2 | Buburuză
+Mănâncă zeci de păduchi de plantă pe zi.
+Când e în pericol, scoate un lichid galben, cu miros urât.
+E un gândac de care nu se teme aproape nimeni.
+Se spune că aduce noroc.
+E roșie, cu puncte negre.
+
+Fluture = Butterfly; Fluturi | 1 | Fluture
+Simte gustul cu picioarele.
+Aripile lui sunt acoperite cu solzi foarte mici.
+Unii migrează mii de kilometri.
+Un stil de înot îi poartă numele.
+Înainte să zboare, a fost omidă.
+
+Păianjen = Spider | 1 | Păianjen
+Mulți cred că e insectă, dar nu e.
+De obicei are opt ochi.
+Firul lui e, raportat la greutate, mai rezistent decât oțelul.
+Are opt picioare.
+Își prinde prada într-o plasă.
+
+Melc = Snail; Melci | 1 | Melc
+Are mii de dinți microscopici.
+La cele mai multe specii, fiecare e și mascul, și femelă.
+În Franța e o delicatesă.
+Copiii îl roagă să scoată coarne bourești.
+Își duce casa în spate și lasă o dâră lucioasă.
+
+## Plantă
+Floarea-soarelui = Floarea soarelui; Sunflower | 1 | Floarea-soarelui
+Vine din America de Nord.
+Semințele ei sunt așezate în spirale perfecte.
+Când e tânără, se întoarce după lumină.
+Din ea se face cel mai folosit ulei din bucătăriile românești.
+Van Gogh a pictat-o de mai multe ori.
+
+Cactus = Cactuși; Cactusi | 1 | Cactus
+Crește mai ales pe continentul american.
+Unii trăiesc peste 150 de ani.
+Frunzele lui au devenit altceva, ca să nu piardă apă.
+Păstrează apa în tulpină.
+E planta țepoasă din deșert.
+
+Stejar = Gorun; Oak; Stejarul | 2 | Stejar
+Poate trăi sute de ani.
+Lemnul lui se folosește la butoaie de vin.
+Face primele fructe abia după zeci de ani.
+Mistreții îi mănâncă fructele.
+Ghinda e fructul lui.
+
+Bambus = Bamboo | 2 | Bambus
+Unele specii înfloresc o dată la zeci de ani.
+Din el se fac schele, mobilă și bețișoare.
+E planta care crește cel mai repede.
+Deși pare copac, e o iarbă.
+E mâncarea preferată a ursului panda.
+
+Ghiocel = Ghiocei; Snowdrop | 2 | Ghiocel
+E otrăvitor, deși pare nevinovat.
+Răsare dintr-un bulb.
+E alb și stă cu capul plecat.
+Se dăruiește des de 1 martie.
+E printre primele flori care ies din zăpadă.
+
+## Fenomen al naturii
+Curcubeu = Rainbow; Curcubeul | 1 | Curcubeu
+Nu poți ajunge niciodată la el.
+Din avion se poate vedea ca un cerc întreg.
+Apare când lumina trece prin picături de apă.
+În povești, la capătul lui e o oală cu aur.
+Are șapte culori.
+
+Aurora boreală = Aurora polară; Aurora; Luminile nordului; Northern Lights | 2 | Aurora polară
+Apare și pe alte planete, nu doar pe Pământ.
+E provocată de particule venite de la Soare.
+Vikingii o legau de zeii lor.
+Se vede cel mai bine în nopțile din Islanda sau Laponia.
+E lumina verde care dansează pe cer, aproape de pol.

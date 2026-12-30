@@ -137,7 +137,7 @@ function scene(stage) {
 export const create = (kit) => knockoutUI(kit, {
   color: ({ turn, phase }) => (phase === "playing" && turn === kit.self()?.id ? "#ffd21a" : "#ff6a1a"),
   scene,
-  everyone: true,
+  everyone: 3,
   tag: (p) => `<i>${heart()}${p.lives}</i>`,
   turn: ({ turn, letter }, me, t) => ({ mine: turn === me, hint: turn === me ? `Începe cu ${letter}` : `Răspunde ${t?.called(turn)}` }),
   strip: ({ used }) => (used.length ? `<ul class="spuse lunga">${[...used].reverse().map((u) => `<li>${esc(u.name)}</li>`).join("")}</ul>` : ""),

@@ -23,7 +23,7 @@ Jocul public: https://tomapan.tomapan.workers.dev. Publicarea e descrisă în `d
 - `src/validation.js` – validarea răspunsurilor (aliasuri, prefixe geografice, greșeli de tastare); `src/text.js` – normalizarea
 - `src/scoring.js` – punctaj și alegerea literei
 - `src/game.js` – starea camerei, rundele, contestațiile și votul, gazda
-- `src/games/` – regulile fiecărui joc; Bomba, Supraviețuire, Ultimul rămas, Lanț și Licitația stau pe `knockout.js` (răspunsuri judecate pe loc, eliminări, clasament), Telepatie pe `rounds.js`, iar votul secret al categoriei e în `ballot.js`. Categoriile lor sunt alese în `public/shared/knockout.js`
+- `src/games/` – regulile fiecărui joc; Bomba, Supraviețuire, Ultimul rămas, Lanț, Licitația, Cucerește alfabetul și Ghicește stau pe `knockout.js` (răspunsuri judecate pe loc, eliminări, clasament), Telepatie pe `rounds.js`, iar votul secret al categoriei e în `ballot.js`. Categoriile lor sunt alese în `public/shared/knockout.js`
 - `src/index.js` – Worker și Durable Objects: `Room` (conexiuni, salvare, alarmă), `Guard` (limitări, parole, căutarea în dicționar) și `Proposals` (propunerile dinainte de M8.2, mutate în D1 la prima deschidere a panoului)
 - `src/words.js` – dicționarul administrat și propunerile din partide, în D1; `src/library.js` – dicționarul văzut din panou; `src/admin.js` și `public/admin.js` – panoul; `src/names.js` – numele ocupate și rezervate
 - `src/reports.js` – raportările răspunsurilor din dicționar, în tabelul D1 `answer_reports`; nu influențează jocul
@@ -32,6 +32,7 @@ Jocul public: https://tomapan.tomapan.workers.dev. Publicarea e descrisă în `d
 - `public/` – interfața Arcade: `app.js` (ecranele și legătura cu camera), `reveal.js` (prezentarea animată a rezultatelor, calculată din ora serverului), `stats.js` (statistici și istoric), `social.js` (prieteni, fișa jucătorului, invitații), `react.js` (reacțiile din lobby), `ui.js` (tranziții, tastatură), `art.js` (logo, personaje, iconițe), `net.js` (reconectare), `pwa.js` și `sw.js` (instalarea și actualizarea aplicației); iconițele și sursele lor SVG sunt în `icons/`
 - `data/dictionary.json` – dicționarul, folosit doar pe server (generat, nu se editează)
 - `data/maraton.json` și `public/shared/categories.js` – răspunsurile și catalogul categoriilor de Maraton (generate din `data/maraton.txt`)
+- `data/ghiceste/*.txt` – provocările din Ghicește, câte un fișier pe domeniu; `data/ghiceste.json` e generat din ele, iar `src/riddles.js` judecă răspunsurile. Fișierul rămâne pe server: clientul primește doar indiciile deja arătate
 - `data/dictionary.tsv` – același dicționar, cu sursa fiecărei entități; licențele sunt în `data/SOURCES.md`
 
 ## Ce se poate vota
@@ -56,5 +57,7 @@ npm run dictionary
 Prima rulare descarcă sursele în `.cache/` (aprox. 1 GB). Poate dura peste o oră, fiindcă serviciul QLever limitează interogările; dacă se întrerupe, reia de unde a rămas.
 
 Categoriile de Maraton (`data/maraton.txt`, plus interogările din `scripts/dictionary/maraton.mjs`) se construiesc separat: `node scripts/dictionary/maraton.mjs`.
+
+Provocările din Ghicește se reconstruiesc cu `node scripts/ghiceste.mjs`; cu `--surse` verifică și articolele Wikipedia trecute ca sursă.
 
 Ce se aprobă sau se modifică din **Setări → Administrare** stă în D1 (tabelele `words` și `categories`), peste aceste fișiere: o regenerare nu le atinge, iar o aprobare se vede din runda următoare, fără deploy. Panoul îl are doar contul cu ID-ul din `ADMIN_ID` (`wrangler.jsonc`; local, în `.dev.vars`).

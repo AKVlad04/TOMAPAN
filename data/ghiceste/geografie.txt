@@ -1,0 +1,353 @@
+## Țară
+Islanda = Iceland | 1 | Islanda
+E o insulă din nordul Europei.
+Are mulți vulcani activi și izvoare fierbinți.
+Mulți localnici au nume de familie făcute din prenumele tatălui.
+Cuvântul „gheizer” vine din limba vorbită aici.
+Capitala ei este Reykjavík.
+
+Japonia = Japan | 1 | Japonia
+E formată din mii de insule.
+Are cutremure dese și clădiri făcute să le reziste.
+Trenurile ei de mare viteză se numesc Shinkansen.
+I se mai spune Țara Soarelui Răsare.
+Capitala ei este Tokyo.
+
+Egipt = Egypt | 1 | Egipt
+Cea mai mare parte a teritoriului e deșert.
+Aproape toți locuitorii trăiesc pe malurile unui singur fluviu.
+Un canal de aici leagă Marea Mediterană de Marea Roșie.
+A fost condusă odinioară de faraoni.
+Capitala ei este Cairo.
+
+Brazilia = Brazil | 1 | Brazilia
+E cea mai mare țară de pe continentul ei.
+Limba oficială este portugheza.
+Are cele mai multe titluri mondiale la fotbal masculin.
+Pe steag scrie „Ordine și progres”.
+Aici se ține celebrul carnaval de la Rio de Janeiro.
+
+Australia = Commonwealth of Australia | 1 | Australia
+E înconjurată de ape din toate părțile.
+Cei mai mulți oameni locuiesc pe coastă, nu în interior.
+Are mai mulți canguri decât oameni.
+Capitala ei nu e cel mai mare oraș, cum cred mulți.
+Aici se află orașele Sydney și Melbourne.
+
+Canada = | 1 | Canada
+E a doua cea mai mare țară din lume.
+Are două limbi oficiale, engleza și franceza.
+Are mai multe lacuri decât orice altă țară.
+E celebră pentru hochei și siropul de arțar.
+Pe steagul ei e o frunză roșie.
+
+Elveția = Switzerland; Confederația Elvețiană | 1 | Elveția
+E o țară europeană fără ieșire la mare.
+Are patru limbi naționale.
+E împărțită în cantoane.
+E vestită pentru ciocolată, ceasuri și bănci.
+Steagul ei e pătrat: o cruce albă pe roșu.
+
+Grecia = Greece; Republica Elenă; Elada | 1 | Grecia
+E o țară europeană cu ieșire la mare.
+Are mii de insule, dar doar puțin peste 200 sunt locuite.
+Aici s-au ținut primele Jocuri Olimpice moderne.
+Santorini, Creta și Corfu îi aparțin.
+Capitala ei este Atena.
+
+India = Republica India | 1 | India
+Are peste un miliard de locuitori.
+A fost colonie britanică până în 1947.
+Aici a apărut jocul din care s-a născut șahul.
+Industria ei de film e poreclită Bollywood.
+Taj Mahal se află aici.
+
+Mexic = Mexico; Statele Unite Mexicane | 1 | Mexic
+Se află în America de Nord, dar se vorbește spaniola.
+Pe teritoriul ei au trăit aztecii.
+Pe steag are un vultur care mănâncă un șarpe.
+De Ziua Morților, oamenii se pictează ca niște schelete.
+De aici vin tequila, taco și guacamole.
+
+Portugalia = Portugal | 2 | Portugalia
+Are un singur vecin pe uscat.
+E o țară europeană cu ieșire doar la Oceanul Atlantic.
+Muzica ei tradițională, melancolică, se numește fado.
+De aici a plecat Vasco da Gama spre India.
+Capitala ei este Lisabona.
+
+Norvegia = Norway | 2 | Norvegia
+E un regat european care nu folosește euro.
+Are o coastă lungă, tăiată de fiorduri.
+A câștigat cele mai multe medalii la Jocurile Olimpice de iarnă.
+De aici vine formația a-ha.
+Capitala ei este Oslo.
+
+Italia = Italy | 1 | Italia
+E o peninsulă din sudul Europei.
+Două state foarte mici se află în interiorul ei.
+Are trei vulcani celebri: Etna, Vezuviu și Stromboli.
+Pe hartă seamănă cu o cizmă.
+Capitala ei este Roma.
+
+Mongolia = | 2 | Mongolia
+E una dintre cele mai puțin dens populate țări din lume.
+Are doar doi vecini, amândoi uriași.
+Mulți locuitori trăiesc și azi în iurte.
+Deșertul Gobi îi acoperă sudul.
+De aici a pornit imperiul lui Ginghis Han.
+
+Vatican = Cetatea Vaticanului; Orașul Vatican; Sfântul Scaun | 2 | Vatican
+Are mai puțin de un kilometru pătrat.
+E înconjurat complet de un singur oraș.
+E păzit de soldați elvețieni în uniforme colorate.
+Capela Sixtină se află aici.
+E cel mai mic stat din lume și e condus de Papă.
+
+Republica Moldova = Moldova | 2 | Republica Moldova
+E o țară fără ieșire directă la mare.
+E vestită pentru vinuri și pentru pivnițele uriașe de la Cricova.
+A făcut parte din Uniunea Sovietică până în 1991.
+Se învecinează doar cu România și Ucraina.
+Capitala ei este Chișinău.
+
+## Oraș
+Paris = | 1 | Paris
+E o capitală europeană traversată de un fluviu.
+E împărțit în 20 de arondismente, așezate ca o spirală.
+I se spune „Orașul Luminilor”.
+Aici se află muzeul Luvru.
+Are un turn din fier vizitat de milioane de oameni.
+
+Londra = London | 1 | Londra
+E o capitală europeană cu peste opt milioane de locuitori.
+A avut primul metrou din lume.
+A găzduit de trei ori Jocurile Olimpice de vară.
+Prin el trece Tamisa.
+Aici se află Big Ben și Palatul Buckingham.
+
+Veneția = Venice; Venezia | 1 | Veneția
+E un oraș italian fără mașini în centru.
+Are un carnaval vestit pentru măști.
+E construit pe peste o sută de insule mici.
+Pe străzile lui se circulă cu barca.
+E orașul gondolelor.
+
+Istanbul = Constantinopol; Constantinople; Țarigrad; Bizanț | 2 | Istanbul
+A fost capitala a două imperii.
+Și-a schimbat numele de mai multe ori.
+Se întinde pe două continente.
+Aici se află Marele Bazar și Hagia Sofia.
+E cel mai mare oraș din Turcia.
+
+New York = New York City; NYC | 1 | en:New York City
+E un oraș cu peste opt milioane de locuitori.
+S-a numit cândva Noul Amsterdam.
+E format din cinci sectoare mari.
+I se spune „Marele Măr”.
+Statuia Libertății și Times Square sunt aici.
+
+Dubai = | 1 | Dubai
+Acum un secol era un port mic de pescari.
+Poliția de aici are și mașini de lux.
+Are insule artificiale în formă de palmier.
+E cel mai cunoscut oraș din Emiratele Arabe Unite.
+Aici se află cea mai înaltă clădire din lume, Burj Khalifa.
+
+Cluj-Napoca = Cluj | 2 | Cluj-Napoca
+E un oraș din România cu mulți studenți.
+A fost capitala Transilvaniei în mai multe perioade.
+În centrul lui se află statuia lui Matia Corvin.
+Aici se ține festivalul Untold.
+Echipele lui de fotbal sunt CFR și „U”.
+
+Brașov = Kronstadt | 2 | Brașov
+E un oraș românesc de la poalele munților.
+Are una dintre cele mai înguste străzi din Europa, Strada Sforii.
+Între 1950 și 1960 s-a numit Orașul Stalin.
+Aici se află Biserica Neagră.
+Deasupra lui e muntele Tâmpa.
+
+Iași = Iasi | 2 | Iași
+E un oraș din România așezat, se spune, pe șapte coline.
+Aici s-a deschis prima universitate modernă din România.
+A fost capitala Moldovei.
+Aici se află Teiul lui Eminescu, în parcul Copou.
+E cel mai mare oraș din nord-estul României.
+
+Timișoara = Timisoara | 2 | Timișoara
+E un oraș mare din vestul României.
+A fost Capitală Europeană a Culturii în 2023.
+A fost printre primele orașe din Europa cu iluminat electric pe străzi.
+Prin el trece râul Bega.
+Aici a început Revoluția din decembrie 1989.
+
+Sibiu = Hermannstadt | 2 | Sibiu
+E un oraș din Transilvania întemeiat de coloniști sași.
+A fost Capitală Europeană a Culturii în 2007.
+Are o Piață Mare, una Mică și un Pod al Minciunilor.
+Lângă el se află muzeul în aer liber ASTRA.
+Casele lui par că au ochi pe acoperiș.
+
+Constanța = Tomis; Constanta | 2 | Constanța
+E un oraș românesc foarte vechi, întemeiat de greci.
+Poetul Ovidiu a fost exilat aici.
+Simbolul lui e un cazinou de pe faleză.
+Are un acvariu și un delfinariu.
+E cel mai mare port al României.
+
+## Formă de relief sau apă
+Everest = Mount Everest; Muntele Everest; Chomolungma; Sagarmatha | 1 | Everest
+Se află la granița dintre două țări din Asia.
+A fost cucerit pentru prima dată în 1953.
+Poartă numele unui topograf britanic.
+Face parte din Himalaya.
+E cel mai înalt munte de pe Pământ.
+
+Sahara = Deșertul Sahara | 1 | Sahara
+E aproape cât Statele Unite ca întindere.
+Aici plouă foarte rar, dar uneori a și nins.
+Numele vine dintr-un cuvânt arab care înseamnă chiar „deșert”.
+Traversează nordul Africii.
+E cel mai mare deșert fierbinte din lume.
+
+Amazon = Amazonas; Fluviul Amazon; Râul Amazon | 1 | en:Amazon River
+Curge printr-o regiune foarte caldă și umedă.
+Are mai multă apă decât orice alt curs din lume.
+În el trăiesc piranha și delfini roz.
+Traversează cea mai mare pădure tropicală.
+Are același nume ca un magazin online uriaș.
+
+Nil = Fluviul Nil; Nilul | 1 | Nil
+Curge de la sud la nord.
+Se formează din două brațe: unul Alb și unul Albastru.
+Se varsă în Marea Mediterană printr-o deltă.
+Pe malurile lui s-a ridicat o civilizație antică.
+Trece prin Cairo.
+
+Dunărea = Danube; Fluviul Dunărea | 1 | Dunărea
+Izvorăște din munții Pădurea Neagră.
+Trece prin patru capitale europene.
+Johann Strauss i-a dedicat un vals.
+Formează o mare parte din granița de sud a României.
+Se varsă în Marea Neagră printr-o deltă.
+
+Marea Moartă = Dead Sea | 2 | Marea Moartă
+De fapt, e un lac.
+Malurile ei sunt cel mai jos loc de uscat de pe Pământ.
+Se află între Iordania, Israel și Cisiordania.
+Nămolul ei e folosit la tratamente pentru piele.
+E atât de sărată încât plutești fără să înoți.
+
+Vezuviu = Vesuviu; Vesuvius; Muntele Vezuviu | 2 | Vezuviu
+Se află în Italia.
+Ultima lui erupție a fost în 1944.
+E la câțiva kilometri de Napoli.
+E un vulcan considerat printre cei mai periculoși din lume.
+A îngropat orașul Pompei.
+
+Vârful Moldoveanu = Moldoveanu | 2 | Vârful Moldoveanu
+Se află în România.
+E în județul Argeș.
+E vecin cu vârful Viștea Mare.
+Se află în Munții Făgăraș.
+Cu 2.544 de metri, e cel mai înalt vârf din țară.
+
+Antarctica = Antarctida | 2 | Antarctica
+Nu are locuitori permanenți.
+Aici s-a măsurat cea mai scăzută temperatură de pe Pământ.
+Nu aparține niciunei țări.
+Pinguinii imperiali se înmulțesc aici.
+E continentul acoperit de gheață de la Polul Sud.
+
+Marea Neagră = Black Sea | 1 | Marea Neagră
+În adâncul ei aproape că nu există viață, din lipsă de oxigen.
+Comunică cu Marea Mediterană prin strâmtori.
+În ea trăiesc trei specii de delfini.
+Grecii antici i-au spus Pontul Euxin.
+Pe malul ei se află Constanța.
+
+Marele Canion = Grand Canyon; Marele Canion din Colorado | 2 | Marele Canion
+A fost săpat de un râu în milioane de ani.
+Pereții lui au straturi colorate de rocă.
+Pe marginea lui e un pod de sticlă în formă de potcoavă.
+Se află în statul american Arizona.
+Râul Colorado curge pe fundul lui.
+
+Cascada Niagara = Niagara; Niagara Falls | 1 | Cascada Niagara
+Se află la granița dintre două țări.
+Unii au coborât-o într-un butoi.
+Apa ei produce curent electric.
+E formată, de fapt, din trei căderi de apă.
+Se află între Canada și Statele Unite.
+
+## Obiectiv turistic
+Turnul Eiffel = Eiffel; Tour Eiffel | 1 | Turnul Eiffel
+Zeci de artiști au protestat împotriva construirii lui.
+Trebuia să stea în picioare doar 20 de ani.
+A fost ridicat pentru Expoziția Universală din 1889.
+Vara e puțin mai înalt, fiindcă metalul se dilată.
+E simbolul Parisului.
+
+Colosseum = Coloseum; Coliseum; Colosseumul; Amfiteatrul Flavian | 1 | Colosseum
+Construcția lui a durat mai puțin de zece ani.
+Încăpeau în el aproximativ 50.000 de oameni.
+Avea trape și lifturi trase cu mâna.
+Aici se luptau gladiatorii.
+E cel mai cunoscut monument din Roma.
+
+Marele Zid Chinezesc = Zidul Chinezesc; Marele Zid; Marele Zid al Chinei; Great Wall | 1 | Marele Zid Chinezesc
+A fost construit pe parcursul mai multor secole.
+Are mii de kilometri.
+Contrar legendei, nu se vede cu ochiul liber de pe Lună.
+A fost ridicat împotriva popoarelor nomade din nord.
+Se află în cea mai populată țară din estul Asiei.
+
+Taj Mahal = Tadj Mahal | 2 | Taj Mahal
+E o clădire care pare să își schimbe culoarea în timpul zilei.
+La construcția ei au lucrat aproximativ 20.000 de oameni.
+E făcută din marmură albă.
+A fost ridicată de un împărat pentru soția lui moartă.
+Se află în Agra, în India.
+
+Statuia Libertății = Statue of Liberty | 1 | Statuia Libertății
+A ajuns la destinație pe mare, în bucăți.
+La început avea culoarea arămie, nu verde.
+A fost un cadou din partea Franței.
+Poartă o coroană cu șapte raze.
+Se află la intrarea în portul New York.
+
+Machu Picchu = Macchu Picchu | 2 | Machu Picchu
+E un loc unde nu ajungi cu mașina personală.
+Se află la peste 2.400 de metri altitudine.
+A devenit cunoscut în toată lumea abia după 1911.
+A fost construit de incași.
+Se află în Peru.
+
+Stonehenge = | 2 | Stonehenge
+Nu se știe sigur la ce folosea.
+Are aproximativ 5.000 de ani.
+La solstițiul de vară, mii de oameni vin să vadă răsăritul aici.
+E format din pietre uriașe așezate în cerc.
+Se află în sudul Angliei.
+
+Castelul Bran = Bran; Castelul lui Dracula | 2 | Castelul Bran
+A fost ridicat ca să păzească un drum comercial.
+A fost reședința preferată a reginei Maria.
+Se află între Brașov și Câmpulung.
+Turiștii îl leagă de o poveste cu vampiri.
+Se zice, fără dovezi, că acolo ar fi locuit Vlad Țepeș.
+
+Palatul Parlamentului = Casa Poporului | 1 | Palatul Parlamentului
+Pentru el a fost demolat un cartier întreg.
+Are peste o mie de încăperi.
+E considerată cea mai grea clădire din lume.
+Se află în București.
+În el lucrează deputații și senatorii.
+
+Transfăgărășan = Transfăgărășanul; DN7C | 1 | Transfăgărășan
+E închis în fiecare iarnă.
+A fost construit în anii '70, cu ajutorul armatei.
+Trece pe lângă barajul Vidraru.
+Jeremy Clarkson l-a lăudat în emisiunea Top Gear.
+E șoseaua care traversează Munții Făgăraș pe la Bâlea Lac.

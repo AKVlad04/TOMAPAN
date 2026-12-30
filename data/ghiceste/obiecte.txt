@@ -1,0 +1,355 @@
+## Din casă
+Frigider = Refrigerator; Fridge; Combină frigorifică; Răcitor | 1 | Frigider
+Merge zi și noapte, tot anul.
+Consumă curent chiar și când nu îl folosești.
+Multe au un bec care se stinge când nu te uiți.
+Pe el se pun magneți din vacanțe.
+Ține mâncarea rece.
+
+Oglindă = Mirror; Oglindă de perete | 1 | Oglindă
+Superstiția spune că, dacă o spargi, ai șapte ani de ghinion.
+Vampirii nu apar în ea.
+Schimbă stânga cu dreapta, cel puțin aparent.
+Mama vitregă a Albei ca Zăpada vorbea cu una.
+Te vezi în ea dimineața, când te speli pe dinți.
+
+Pernă = Pillow; Perină | 1 | Pernă
+Egiptenii antici o făceau din piatră sau lemn.
+Unii o iau cu ei în avion.
+Sub ea lasă copiii dintele căzut.
+Se umple cu puf, burete sau pene.
+Pui capul pe ea când dormi.
+
+Umbrelă = Umbrella; Cort de ploaie | 1 | Umbrelă
+La început apăra de soare, nu de apă.
+Se spune că aduce ghinion dacă o deschizi în casă.
+Mary Poppins zbura cu una.
+O uiți ușor în autobuz.
+O iei când plouă.
+
+Lumânare = Candle; Lumânări | 1 | Lumânare
+A luminat casele mii de ani.
+Devine mai mică pe măsură ce o folosești.
+E făcută din ceară sau parafină.
+O aprinzi când se ia curentul.
+Sufli în ea pe tort, de ziua ta.
+
+Ceas deșteptător = Deșteptător; Alarmă; Ceas cu alarmă | 1 | Ceas deșteptător
+E printre cele mai urâte sunete din zi.
+Azi, telefonul i-a luat locul.
+Îl potrivești seara.
+Are un buton pentru „încă cinci minute”.
+Te trezește dimineața.
+
+Mașină de spălat = Masina de spalat rufe; Mașină de spălat rufe; Washing machine | 1 | Mașină de spălat
+Unii cred că mănâncă șosete.
+Înăuntru are o tobă.
+Face un zgomot mare la final, când se învârte repede.
+Primește detergent și balsam.
+Bagi în ea haine murdare și ies curate.
+
+Aspirator = Vacuum cleaner; Vacuum; Robot de aspirat | 1 | Aspirator
+Primele modele erau trase de cai.
+Pisicile și câinii fug de el.
+Unele modele noi merg singure prin casă.
+Face zgomot și înghite tot ce prinde.
+Suge praful de pe covor.
+
+Telecomandă = Remote control; Remote; Telecomanda | 1 | Telecomandă
+Primele modele erau legate cu fir.
+Cine o ține hotărăște pentru toată familia.
+Se pierde mereu între pernele canapelei.
+Merge cu baterii.
+Schimbi cu ea canalele la televizor.
+
+Foarfecă = Foarfece; Scissors | 1 | Foarfecă
+Există de mii de ani.
+Pentru stângaci se fac modele speciale.
+Învinge hârtia, dar pierde la piatră.
+Frizerul o folosește toată ziua.
+Are două lame și taie.
+
+Cuptor cu microunde = Microunde; Microwave | 2 | Cuptor cu microunde
+A fost inventat după ce unui inginer i s-a topit ciocolata în buzunar.
+Nu ai voie să pui metal în el.
+Înăuntru are o farfurie care se învârte.
+Face „bip” când termină.
+Încălzește mâncarea în două minute.
+
+Fier de călcat = Iron; Fier de calcat; Călcător | 2 | Fier de călcat
+Demult se umplea cu cărbuni.
+Unul uitat în priză poate da foc casei.
+Scoate aburi.
+Apare ca pion în jocul Monopoly vechi.
+Îndreaptă cămășile șifonate.
+
+Pat = Bed; Patul | 1 | Pat
+Petreci pe el cam o treime din viață.
+Unele au două etaje.
+Copiii cred că sub el stau monștri.
+Are saltea și cearșaf.
+În el dormi.
+
+Cheie = Key; Chei; Cheia | 1 | Cheie
+Romanii o purtau uneori ca inel.
+Dacă o pierzi, chemi pe cineva cu unelte speciale.
+Există una muzicală, numită „sol”.
+Se poartă pe un breloc.
+Descuie ușa.
+
+Lift = Ascensor; Elevator | 2 | Ascensor
+Ludovic al XV-lea avea unul acționat cu mâna.
+Fără el nu ar exista zgârie-nori.
+În el, oamenii tac și se uită la uși.
+Dacă se blochează, apeși butonul de alarmă.
+Te urcă la etaj fără scări.
+
+Scară = Ladder; Scări; Scara | 1 | en:Ladder
+Unele sunt rulante.
+Se spune că aduce ghinion dacă treci pe sub ea.
+Pe hartă există ca raport, iar la bloc ca intrare.
+Are trepte.
+Te urci pe ea ca să schimbi un bec.
+
+## De purtat
+Ochelari = Glasses; Ochelari de vedere; Ochelari de soare | 1 | Ochelari
+Au apărut în Italia, în secolul al XIII-lea.
+Se aburesc când intri iarna în casă.
+Harry Potter îi poartă pe ai lui rotunzi.
+Au două lentile.
+Îi porți pe nas ca să vezi mai bine.
+
+Ceas = Ceas de mână; Watch; Ceas de perete | 1 | Ceas
+Primele foloseau umbra sau apa.
+Elveția e cunoscută pentru cele mai scumpe.
+Unele au un cuc.
+Are două sau trei limbi, dar nu vorbește.
+Îți spune cât e ora.
+
+Blugi = Jeans; Blue jeans; Blugii; Denim | 1 | Blugi
+Au fost gândiți pentru muncitori.
+Au un buzunar foarte mic, făcut pentru ceasul de buzunar.
+Levi Strauss i-a făcut celebri.
+Unii îi cumpără gata rupți.
+Sunt pantalonii albaștri din dulapul oricui.
+
+Cravată = Tie; Necktie; Cravata | 2 | Cravată
+Numele ei vine de la croați.
+Nu are niciun rol practic.
+Pionierii purtau una roșie.
+Mulți nu știu să îi facă nodul.
+Se poartă la gât, la costum.
+
+Papuci = Șlapi; Slippers; Papuci de casă | 1 | en:Slipper
+Îi porți mai mult în casă.
+Mamele îi foloseau și pentru disciplină.
+Musafirii primesc o pereche la ușă.
+Când îți dai iubitul afară, se spune că îi dai.
+Se încalță fără șireturi.
+
+Rochie de mireasă = Rochie de mireasa; Wedding dress | 2 | Rochie de mireasă
+În unele țări din Asia e roșie.
+Regina Victoria a făcut-o populară în culoarea de azi.
+Mirele nu are voie să o vadă înainte.
+Costă mult și se poartă o singură zi.
+E albă și are de obicei trenă și voal.
+
+Cască de protecție = Coif; Cască; Helmet; Cască de motociclist | 2 | en:Helmet
+Unii motocicliști se plâng că le e cald în ea.
+Romanii aveau una cu creastă.
+E obligatorie pe șantier.
+Astronauții o poartă cu vizieră aurie.
+Îți protejează capul.
+
+Rucsac = Ghiozdan; Backpack; Ghiozdanul; Raniță | 1 | Rucsac
+Medicii spun să nu depășească o zecime din greutatea ta.
+Îl iei și pe munte.
+Are bretele și multe buzunare.
+Se poartă în spate.
+Elevii își țin cărțile în el.
+
+## Tehnologie
+Telefon mobil = Smartphone; Telefon; Mobil; Celular; Telefonul mobil | 1 | Telefon mobil
+Primul a costat aproape 4.000 de dolari.
+Primul apel cu unul s-a făcut în 1973.
+Oamenii îl verifică de zeci de ori pe zi.
+Are nevoie de o cartelă SIM.
+Îl ții chiar acum în mână, probabil.
+
+Televizor = Televiziune; TV; Television; Televizorul | 1 | Televizor
+La început arăta doar alb și negru.
+Era adânc, iar acum e subțire ca un tablou.
+Pe timpuri, vecinii se adunau la cel care avea unul.
+Are canale, dar nu apă.
+Te uiți la el din canapea.
+
+Bec = Bec electric; Light bulb; Becul | 1 | Bec
+Unul dintr-o stație de pompieri din California arde din 1901.
+Simbolizează o idee bună.
+Avea un filament care se ardea.
+Edison l-a făcut practic.
+Se înșurubează în tavan și luminează.
+
+Tastatură = Keyboard; Claviatură; Tastatura | 1 | Tastatură
+Ordinea de pe ea a fost gândită pentru mașina de scris.
+Numele obișnuit vine de la primele șase litere, QWERTY.
+Are firimituri printre butoane.
+Pe telefon apare direct pe ecran.
+Cu ea scrii la calculator.
+
+Imprimantă = Printer; Imprimanta | 2 | Imprimantă
+Se blochează exact când te grăbești.
+Unele modele construiesc obiecte 3D.
+Cerneala ei e foarte scumpă.
+Îi trebuie hârtie.
+Scoate pe foaie ce vezi pe ecran.
+
+Dronă = Drone; Drona; Quadcopter | 2 | en:Unmanned aerial vehicle
+A fost folosită întâi de armată.
+Numele ei în engleză înseamnă și „trântor”.
+Lângă aeroport e interzisă.
+Filmează nunți de sus.
+Zboară cu patru elice, fără pilot la bord.
+
+Căști = Headphones; Căști audio; Airpods; Casti | 1 | Căști
+Primele au fost făcute într-o bucătărie, pentru marina americană.
+Cele cu fir se încurcă singure în buzunar.
+Multe nu mai au fir deloc.
+Le folosești ca să nu deranjezi pe alții.
+Asculți muzică cu ele în urechi.
+
+Aparat de fotografiat = Cameră foto; Camera; Aparat foto; Camera foto | 1 | Aparat de fotografiat
+Primele cereau să stai nemișcat minute întregi.
+Folosea film care trebuia developat.
+Are obiectiv și bliț.
+Turiștii îl purtau la gât.
+Toți zâmbesc în fața lui.
+
+## De școală sau birou
+Creion = Pencil; Creionul | 1 | Creion
+Poate trage o linie de zeci de kilometri.
+Astronauții l-au folosit și în spațiu.
+Nu conține plumb, deși mulți cred asta.
+Se ascute.
+Ce scrii cu el se șterge cu guma.
+
+Carte = Book; Cărți; Cartea | 1 | Carte
+Cele mai vechi erau scrise de mână.
+Gutenberg a schimbat felul în care se face.
+Are cotor, dar nu e măr.
+Se împrumută de la bibliotecă.
+Are pagini și copertă.
+
+Hartă = Map; Harta; Atlas | 1 | Hartă
+Niciuna nu poate arăta perfect Pământul.
+Pe unele, un X arată comoara.
+Are legendă și scară.
+Azi o avem în telefon.
+Cu ea găsești drumul.
+
+Calculator de buzunar = Calculator; Calculator științific; Minicalculator | 2 | en:Calculator
+Unele merg cu lumină.
+Strămoșul lui e abacul.
+Răsturnat, poate „scrie” cuvinte.
+La unele examene e interzis.
+Face adunări și înmulțiri în locul tău.
+
+Radieră = Gumă de șters; Gumă; Eraser | 2 | Radieră
+Înaintea ei se folosea miez de pâine.
+Se face din cauciuc sau plastic.
+Uneori stă la capătul altui obiect.
+Lasă firimituri pe caiet.
+Șterge ce ai scris cu creionul.
+
+Capsator = Stapler | 2 | Capsator
+E nelipsit de pe birou.
+Cineva l-a pus în gelatină, în serialul „The Office”.
+Muncește apăsat de sus.
+Are nevoie de bucățele de metal.
+Prinde foile între ele.
+
+## Unealtă
+Ciocan = Hammer; Ciocanul | 1 | Ciocan
+E una dintre cele mai vechi unelte.
+Se aruncă la Olimpiadă.
+Judecătorul are unul mic.
+Thor are unul fermecat.
+Bate cuie.
+
+Busolă = Compass; Compas; Busola | 2 | Busolă
+A fost inventată în China.
+A schimbat navigația pe mare.
+Un magnet o poate păcăli.
+Are un ac care se mișcă singur.
+Arată nordul.
+
+Termometru = Thermometer; Termometrul | 1 | Termometru
+Galileo a făcut un strămoș al lui.
+Cele vechi conțineau mercur.
+Are grade, dar nu militare.
+Îl pui sub braț când ești bolnav.
+Măsoară temperatura.
+
+Extinctor = Stingător; Fire extinguisher | 2 | Extinctor
+Speri să nu îl folosești niciodată.
+E obligatoriu în mașină, în România.
+E verificat periodic.
+Conține spumă, pulbere sau dioxid de carbon.
+E tubul roșu care stinge focul.
+
+Lanternă = Flashlight; Torch; Lanterna | 1 | Lanternă
+Copiii se joacă cu ea sub pătură.
+O găsești și în telefon.
+Merge cu baterii.
+O iei în peșteră.
+Luminează când o ții în mână.
+
+Telescop = Telescope; Telescopul | 1 | Telescop
+Galileo l-a îndreptat spre Jupiter.
+Unul dintre ele se numește Hubble.
+Unele stau pe vârf de munte.
+Are lentile sau oglinzi.
+Cu el privești stelele.
+
+Microscop = Microscope; Microscopul | 2 | Microscop
+Fără el nu am fi știut de bacterii.
+Olandezul van Leeuwenhoek a făcut unele foarte bune.
+E nelipsit din laboratorul de biologie.
+Pui o lamelă de sticlă sub el.
+Mărește lucruri pe care ochiul nu le vede.
+
+## Vehicul
+Bicicletă = Bicycle; Bike; Bicicleta | 1 | Bicicletă
+Strămoșul ei nu avea pedale.
+În Olanda sunt mai multe decât oameni.
+Odată învățată, se spune că nu o mai uiți.
+Se folosește în Turul Franței.
+Are două roți și pedale.
+
+Tren = Train; Trenul; Locomotivă | 1 | Tren
+Primele mergeau cu abur.
+În România, întârzie des.
+Harry Potter ia unul de la peronul 9 și trei sferturi.
+Merge pe șine.
+Are vagoane și pleacă din gară.
+
+Submarin = Submarine; Submarinul | 2 | Submarin
+Unul celebru se numea Nautilus.
+The Beatles au cântat despre unul galben.
+Are periscop.
+Poate sta luni întregi ascuns.
+Navighează pe sub apă.
+
+Balon cu aer cald = Balon; Hot air balloon; Balonul cu aer cald | 2 | Balon cu aer cald
+Primii pasageri au fost o oaie, o rață și un cocoș.
+Frații Montgolfier l-au făcut celebru.
+Merge unde bate vântul.
+În Cappadocia, zboară zeci în fiecare dimineață.
+Are un coș și un arzător.
+
+Rachetă spațială = Rachetă; Rocket; Racheta; Navă spațială | 1 | Rachetă
+Chinezii foloseau ceva asemănător cu praf de pușcă.
+Lansarea ei începe cu o numărătoare inversă.
+Are mai multe trepte, care se desprind.
+SpaceX le aterizează înapoi.
+Duce astronauții în spațiu.

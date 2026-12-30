@@ -19,15 +19,16 @@ const LETTERED = ["capitale", "sporturi", "fructe", "legume", "pasari", "flori",
 const found = new Map();
 /** Literele cu care se poate cere categoria, sau niciuna. */
 export const lettersOf = (cat) => (isOriginal(cat) || LETTERED.includes(cat) ? startsOf(cat) : []);
-/** Literele cu care încep destule răspunsuri uzuale. */
-export function startsOf(cat) {
-  if (isOriginal(cat)) return [...(COMMON[cat] ?? "")];
+/** Literele cu care încep destule răspunsuri uzuale: `least` sau mai multe. */
+export function startsOf(cat, least = ENOUGH, common = COMMON) {
+  if (isOriginal(cat)) return [...(common[cat] ?? "")];
   if (!found.has(cat)) {
     const count = {}, base = baseOf(cat), written = base.find(([source]) => source === "scris")?.[1] || base.map(([, all]) => all).join("\n");
     for (const line of written.split("\n")) { const l = line.split("|")[1]?.[0]?.toUpperCase(); if (l) count[l] = (count[l] ?? 0) + 1; }
-    found.set(cat, Object.keys(count).filter((l) => count[l] >= ENOUGH && /[A-Z]/.test(l)));
+    found.set(cat, count);
   }
-  return found.get(cat);
+  const count = found.get(cat);
+  return Object.keys(count).filter((l) => count[l] >= least && /[A-Z]/.test(l));
 }
 
 function next(room, now) {

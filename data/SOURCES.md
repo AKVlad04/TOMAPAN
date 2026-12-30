@@ -6,6 +6,7 @@
 | [GeoNames](https://www.geonames.org) (`cities5000`) | orașe și populație | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Wiktionary](https://en.wiktionary.org), extras de [kaikki.org](https://kaikki.org/dictionary/Romanian/) | plurale, plante, animale și prenume uzuale în română | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | `dictionary-manual.json` | aliasuri uzuale, stațiuni, excluderi | scris pentru acest proiect |
+| `ghiceste/*.txt` | provocările din Ghicește; fiecare are trecut articolul Wikipedia pentru verificare | scris pentru acest proiect |
 | `maraton.txt` | răspunsurile uzuale ale categoriilor de Maraton | scris pentru acest proiect |
 
 Datele au fost filtrate, unificate și normalizate. Coloana `sursă` din `dictionary.tsv` arată originea fiecărei entități:

@@ -5,7 +5,7 @@ import { online } from "../seats.js";
 import { baseOf } from "../validation.js";
 import { WORDS, extraOf } from "../words.js";
 import { random } from "./ballot.js";
-import { after, enroll, knockout, newRound, record, settle, taken, use } from "./knockout.js";
+import { after, byPoints, enroll, knockout, newRound, record, scoreOf, settle, taken, use } from "./knockout.js";
 
 const LATE_MS = 350;
 const SOLD_MS = 3400, READY_MS = 3600; // ciocănelul; cât se pregătește licitantul
@@ -129,16 +129,11 @@ export const licitatie = knockout("licitatie", {
     if (room.turn === id || room.running.length <= 1) step(room, Math.max(now, room.startedAt));
   },
 
-  over: (room) => room.done >= room.settings.rounds,
-  /** După puncte; cei la egalitate împart locul. */
-  groups(room) {
-    const by = Map.groupBy(room.alive, (id) => room.game.players[id].score);
-    return [...by.keys()].sort((a, b) => b - a).map((score) => by.get(score));
-  },
+  ...byPoints,
   cheers: (room, id) => room.phase === "playing" && room.stage === "proba" && room.bidder !== id,
 
   /** Se vede cine a prezis, nu și ce; prezicerile apar în event, la final. */
   view: (room) => ({ stage: room.stage, running: room.running, bids: room.bids, bid: room.bid, bidder: room.bidder, cap: room.cap, turn: room.turn, limit: room.limit, guessed: Object.keys(room.guesses) }),
   mine: (room, id) => ({ guess: room.guesses?.[id] ?? null }),
-  seat: (room, id) => ({ score: room.game?.players[id]?.score ?? 0 }),
+  seat: (room, id) => ({ score: scoreOf(room, id) }),
 });

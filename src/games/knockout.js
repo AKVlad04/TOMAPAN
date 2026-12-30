@@ -1,5 +1,5 @@
 // Partea comună a jocurilor judecate pe loc: cine mai e în joc, răspunsurile, runda următoare, spectatorii și clasamentul după ordinea ieșirii.
-// Licitația merge pe același motor, dar nu elimină pe nimeni: se termină după numărul de runde și clasează după puncte.
+// Licitația, Cucerește alfabetul și Ghicește merg pe același motor, dar nu elimină pe nimeni: se termină după numărul de runde și clasează după puncte (vezi byPoints).
 // Faze: choosing (votul categoriei) → playing → outcome (ce s-a întâmplat, cât se vede pe ecran) → ... → finished. Contractul cu camera e descris în index.js.
 import { MAX_ANSWER, MIN_PLAYERS, isRight } from "../../public/shared/rules.js";
 import { BALLOT, ELIGIBLE } from "../../public/shared/knockout.js";
@@ -35,6 +35,7 @@ const vote = ballot(BALLOT, eligible, (room, now) => launch(room, now, BALLOT.sh
  *   over(room), groups(room)       alt final decât ultimul rămas; cum se clasează cei din joc: [[id-uri]], primii întâi
  *   cheers(room, id)               cine poate trimite reacții
  *   mine(room, id)                 ce vede doar `id`
+ *   judge(room, id, value, now)    judecă altfel decât după dicționar: { status, why } sau răspunsul bun; schimbă și starea
  */
 export function knockout(mode, rules) {
   RULES[mode] = rules;
@@ -135,14 +136,14 @@ export const use = (room, by, { id, name, value }) => { room.used.push({ id, by,
 function answer(room, id, { value: raw }, now, ticked) {
   const rules = rulesOf(room), value = typeof raw === "string" ? raw.trim().slice(0, MAX_ANSWER) : "";
   if (!value || room.phase !== "playing" || now < room.startedAt || !room.alive.includes(id) || !rules.may(room, id)) return { quiet: !ticked };
-  const [cat] = room.categories, c = { value, ...checkNow(cat, room.letter, value, extraOf(room[WORDS], cat)) };
+  const [cat] = room.categories, c = { value, ...(rules.judge?.(room, id, value, now) ?? checkNow(cat, room.letter, value, extraOf(room[WORDS], cat))) };
   let no = null;
   if (!isRight(c)) {
-    no = { why: c.status === "invalid" && room.letter ? "letter" : "unknown" };
-    if (c.status === "unknown") missed(room, id, cat, c);
+    no = { why: c.why ?? (c.status === "invalid" && room.letter ? "letter" : "unknown") };
+    if (c.status === "unknown" && !rules.judge) missed(room, id, cat, c);
   } else no = rules.answer(room, id, c, now) ?? null;
   // Motivul vede doar cine a greșit; ceilalți văd că a greșit.
-  return no ? { quiet: !ticked, reply: { t: "judged", ok: false, value, ...no }, cast: { t: "slip", id } } : { reply: { t: "judged", ok: true, value, name: c.name } };
+  return no ? { quiet: !ticked && !rules.judge, reply: { t: "judged", ok: false, value, ...no }, cast: { t: "slip", id } } : { reply: { t: "judged", ok: true, value, name: c.name } };
 }
 
 /** Ce nu e în dicționar poate fi propus după partidă, dacă lista categoriei nu e completă prin definiție. */
@@ -171,6 +172,16 @@ function finish(room, now) {
   room.saves.push(closeGame(room.game, room, now));
   Object.assign(room, { phase: "finished", game: null, deadline: null, paused: false });
 }
+/** Jocurile fără eliminări: `room.done` runde încheiate din câte a ales gazda, apoi clasamentul după puncte; cei la egalitate împart locul. */
+export const byPoints = {
+  over: (room) => room.done >= room.settings.rounds,
+  groups(room) {
+    const by = Map.groupBy(room.alive, (id) => room.game.players[id].score);
+    return [...by.keys()].sort((a, b) => b - a).map((score) => by.get(score));
+  },
+};
+/** Punctele adunate de un jucător până acum. */
+export const scoreOf = (room, id) => room.game?.players[id]?.score ?? 0;
 const over = (room) => room.alive.length <= 1 || Boolean(rulesOf(room).over?.(room));
 const conclude = (room, now) => { if (room.game && over(room)) finish(room, now); };
 

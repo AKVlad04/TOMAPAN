@@ -1,0 +1,353 @@
+## Mașini
+Dacia = Automobile Dacia; Dacia 1300; Dacia Logan | 1 | en:Automobile Dacia
+A preluat numele unui ținut antic.
+Primul model a ieșit în 1968.
+Din 1999, face parte din grupul Renault.
+Duster și Sandero sunt modele ale ei.
+Se produce la Mioveni.
+
+Ferrari = | 1 | Ferrari
+A fost fondată de un fost pilot.
+Sediul ei e la Maranello.
+Culoarea ei cea mai cunoscută e roșul.
+E singura echipă prezentă în toate sezoanele de Formula 1.
+Sigla ei e un cal cabrat, negru pe galben.
+
+Lamborghini = Lambo | 1 | Lamborghini
+Firma a început cu tractoare.
+E o marcă italiană fondată în 1963.
+Multe modele au nume de tauri celebri.
+Sigla ei e un taur.
+Aventador, Huracán și Urus sunt modele ale ei.
+
+BMW = Bayerische Motoren Werke; Bemveu | 1 | BMW
+A început cu motoare de avion.
+Sediul ei e la München.
+Un film cu James Bond a făcut celebru modelul Z3.
+Modelele ei se numesc Seria 3, 5 sau 7.
+Sigla ei e un cerc alb cu albastru.
+
+Mercedes-Benz = Mercedes; Mercedes Benz | 1 | Mercedes-Benz
+Poartă numele fiicei unui om de afaceri.
+Originile ei sunt legate de primul automobil cu benzină.
+E din Stuttgart.
+Modelele ei se numesc Clasa A, C sau S.
+Sigla ei e o stea cu trei colțuri.
+
+Audi = | 2 | Audi
+Numele vine din latină și înseamnă „ascultă”.
+Sediul ei e la Ingolstadt.
+Sistemul ei de tracțiune se numește quattro.
+Modelele ei se numesc A4, A6 sau Q5.
+Sigla ei are patru inele.
+
+Volkswagen = VW; Volks Wagen | 2 | Volkswagen
+Numele înseamnă „mașina poporului”.
+Sediul ei e la Wolfsburg.
+Fabricase celebrul model „Broscuța”.
+Golf și Passat sunt modele ale ei.
+Sigla ei are literele V și W.
+
+Porsche = Porse | 2 | Porsche
+Fondatorul ei a proiectat și „Broscuța”.
+E o marcă germană din Stuttgart.
+Sigla ei are un cal și coarne de cerb.
+Cayenne și Panamera sunt modele ale ei.
+Modelul 911 e cel mai celebru.
+
+Tesla = Tesla Motors | 1 | en:Tesla, Inc.
+A fost fondată în 2003, în California.
+A trimis o mașină în spațiu.
+Mașinile ei se actualizează prin internet.
+E condusă de Elon Musk.
+Face numai mașini electrice și poartă numele unui inventator.
+
+Toyota = | 2 | Toyota
+A început cu războaie de țesut.
+E din Japonia.
+Prius a fost prima mașină hibridă de mare succes.
+E printre cei mai mari producători auto din lume.
+Corolla și Yaris sunt modele ale ei.
+
+Ford = Ford Motor Company | 1 | en:Ford Motor Company
+A introdus banda rulantă în fabrici.
+E americană și a fost fondată în 1903.
+Produce mașini și la Craiova.
+Focus și Mustang sunt modele ale ei.
+Sigla ei e un oval albastru.
+
+Rolls-Royce = Rolls Royce | 2 | en:Rolls-Royce Motor Cars
+E una dintre cele mai scumpe mărci.
+Pe capotă are o statuetă numită „Spiritul extazului”.
+Unele modele au un tavan ca un cer înstelat.
+Phantom și Ghost sunt modele ale ei.
+Are două nume de familie, cu litera R dublată pe siglă.
+
+Bugatti = | 2 | Bugatti
+A fost fondată în Alsacia.
+Ettore, fondatorul ei, era italian.
+E celebră pentru viteze de peste 400 de kilometri pe oră.
+Radiatorul ei are formă de potcoavă.
+Veyron și Chiron sunt modele ale ei.
+
+Jeep = | 1 | Jeep
+A apărut în al Doilea Război Mondial.
+Grila ei din față are șapte fante.
+Mulți români spun așa oricărei mașini de teren.
+E o marcă americană.
+Wrangler și Grand Cherokee sunt modele ale ei.
+
+Volvo = | 2 | Volvo
+Numele înseamnă, în latină, „mă rostogolesc”.
+E suedeză.
+Un inginer al ei a inventat centura cu trei puncte.
+E vestită pentru siguranță.
+XC60 și XC90 sunt modele ale ei.
+
+Mini = Mini Cooper; Austin Mini; MINI | 2 | en:Mini
+Prima a apărut în 1959.
+A fost gândită ca mașină mică, din cauza crizei petrolului.
+A câștigat raliul Monte Carlo.
+Mr. Bean conducea una verde.
+Cooper e varianta ei celebră.
+
+## Tehnologie și internet
+Apple = Apple Inc | 1 | en:Apple Inc.
+A fost pornită într-un garaj, în 1976.
+Unul dintre fondatori și-a vândut partea cu 800 de dolari.
+Steve Jobs a fost cel mai cunoscut fondator.
+Sigla ei e un fruct mușcat.
+Produce iPhone și Mac.
+
+Google = | 1 | Google
+A fost fondată de doi studenți de la Stanford.
+Numele vine de la un număr uriaș.
+Prima pagină are desene speciale de sărbători.
+Deține YouTube și Android.
+Când nu știi ceva, întrebi motorul ei de căutare.
+
+Microsoft = | 1 | Microsoft
+A fost fondată în 1975.
+Sediul ei e lângă Seattle.
+Sigla ei are patru pătrate colorate.
+Face Word, Excel și PowerPoint.
+Bill Gates a fondat-o și ea produce Windows.
+
+Samsung = | 1 | Samsung
+A început prin a vinde pește uscat și tăiței.
+Numele înseamnă „trei stele”.
+E din Coreea de Sud.
+Produce televizoare, frigidere și telefoane.
+Telefoanele ei se numesc Galaxy.
+
+Facebook = Meta; FB | 1 | Facebook
+A pornit dintr-o cameră de cămin, la Harvard.
+Un film despre ea se numește „Rețeaua de socializare”.
+În România a luat locul rețelei Hi5.
+Mark Zuckerberg a fondat-o.
+E rețeaua albastră cu butonul „Îmi place”.
+
+Instagram = Insta | 1 | Instagram
+A apărut în 2010.
+La început, pozele erau numai pătrate.
+Facebook a cumpărat-o cu un miliard de dolari.
+A făcut celebre filtrele și poveștile de 24 de ore.
+E rețeaua de socializare cu poze.
+
+TikTok = Tik Tok | 1 | TikTok
+Compania-mamă se numește ByteDance.
+Înghite ore întregi fără să îți dai seama.
+A înlocuit aplicația Musical.ly.
+Are clipuri scurte, pe verticală.
+E celebră pentru dansuri și numele care sună ca un ceas.
+
+YouTube = You Tube; Youtube | 1 | YouTube
+Primul videoclip a fost filmat la grădina zoologică.
+A fost fondat în 2005, de trei foști angajați PayPal.
+A fost cumpărat de Google.
+Creatorii primesc butoane de argint și de aur.
+E cel mai cunoscut site de videoclipuri.
+
+WhatsApp = Whatsapp; Whats App | 1 | WhatsApp
+A apărut în 2009.
+Facebook a cumpărat-o cu 19 miliarde de dolari.
+Bifele ei devin albastre.
+Familia are aici un grup.
+E aplicația verde pentru mesaje.
+
+Netflix = | 1 | Netflix
+La început trimitea DVD-uri prin poștă.
+Rivala Blockbuster a refuzat să o cumpere.
+Sunetul ei de început e „ta-dum”.
+Te întreabă dacă încă te uiți.
+E platforma de filme cu litera N roșie.
+
+Spotify = | 2 | Spotify
+A fost fondată în Suedia.
+În fiecare decembrie îți arată ce ai făcut tot anul.
+Varianta gratuită are reclame între piese.
+Sigla ei e un cerc verde cu trei unde.
+E aplicația în care îți faci liste de melodii.
+
+Wikipedia = Wiki | 1 | Wikipedia
+A fost lansată în 2001.
+Nu are reclame, dar cere donații.
+Profesorii nu o acceptă mereu ca sursă.
+Sigla ei e un glob din piese de puzzle.
+E enciclopedia online pe care o poate modifica oricine.
+
+Nokia = | 1 | Nokia
+A început cu o fabrică de hârtie.
+E din Finlanda.
+A avut o fabrică la Jucu, lângă Cluj.
+Modelul 3310 e considerat indestructibil.
+Avea jocul cu șarpele.
+
+Sony = | 2 | Sony
+A început cu un aparat de gătit orez care nu a mers.
+E o companie japoneză.
+A lansat Walkman-ul.
+Are și un studio de film.
+E producătoarea consolei PlayStation.
+
+eMAG = Emag | 1 | eMAG
+A fost lansat în 2001.
+Are și echipă de curieri și easybox.
+Reducerile lui din noiembrie ajung la știri.
+Vinde de toate, de la telefoane la canapele.
+E cel mai mare magazin online din România.
+
+## Mâncare și băuturi
+McDonald's = McDonalds; Mcdonald; Mec; Mec Donalds; Macdonald | 1 | McDonald's
+A fost fondată de doi frați.
+Ray Kroc a transformat-o într-un gigant.
+Clovnul ei se numește Ronald.
+Primul restaurant din România s-a deschis în 1995.
+Sigla ei e un M galben.
+
+KFC = Kentucky Fried Chicken | 1 | KFC
+Rețeta ei secretă are 11 ierburi și condimente.
+Fondatorul ei purta costum alb.
+În Japonia, mulți mănâncă aici de Crăciun.
+Colonelul Sanders e pe siglă.
+Vinde pui prăjit la găleată.
+
+Starbucks = | 2 | Starbucks
+Prima cafenea s-a deschis la Seattle, în 1971.
+Poartă numele unui personaj din „Moby Dick”.
+Îți scrie numele pe pahar.
+Sigla ei e o sirenă verde.
+E cel mai mare lanț de cafenele din lume.
+
+Red Bull = | 1 | Red Bull
+A apărut în Austria, după o băutură din Thailanda.
+Are două echipe de Formula 1.
+A sponsorizat un salt din stratosferă.
+Pe doză sunt doi tauri.
+Se spune că „îți dă aripi”.
+
+Nutella = | 1 | Nutella
+A fost creată de familia Ferrero.
+A pornit de la o rețetă din vremea când cacaua era rară.
+Are o zi mondială, pe 5 februarie.
+Se întinde pe pâine sau pe clătite.
+E crema de ciocolată cu alune.
+
+Pepsi = Pepsi Cola | 1 | Pepsi
+A fost creată de un farmacist american.
+La început se numea „băutura lui Brad”.
+În comunism, se producea și în România.
+Michael Jackson i-a făcut reclamă.
+E marea rivală a Coca-Cola.
+
+Haribo = | 2 | Haribo
+Numele e făcut din numele fondatorului și al orașului.
+E o firmă germană din 1920.
+Reclamele ei îi pun pe adulți să vorbească precum copiii.
+Vinde jeleuri.
+Ursuleții ei de gumă sunt celebri.
+
+Toblerone = | 2 | en:Toblerone
+A fost inventată la Berna, în 1908.
+Pe ambalaj se ascunde un urs.
+O găsești mereu în aeroport.
+Conține nuga cu miere și migdale.
+E ciocolata elvețiană în formă de triunghiuri.
+
+Borsec = | 2 | Borsec
+Poartă numele unei stațiuni din Harghita.
+E o marcă foarte veche, din secolul al XIX-lea.
+I s-a spus „regina apelor minerale”.
+Se găsește plată sau cu bule.
+E apă minerală românească.
+
+Milka = | 1 | Milka
+E o marcă de dulciuri veche de peste un secol.
+Elvețianul Philippe Suchard e legat de începuturile ei.
+Numele ei vine de la lapte și cacao, în germană.
+Ambalajul ei e mov.
+E ciocolata cu vaca violet din Alpi.
+
+## Modă, jucării și altele
+Nike = | 1 | Nike
+A început ca Blue Ribbon Sports.
+Poartă numele zeiței grecești a victoriei.
+Sigla ei a costat 35 de dolari.
+Sloganul ei e „Just Do It”.
+Face pantofii Air Jordan.
+
+Adidas = | 1 | Adidas
+Fondatorul ei a avut un frate care a creat Puma.
+Numele vine de la Adi Dassler.
+E din Germania.
+Românii spun așa oricărei perechi de pantofi sport.
+Are trei dungi.
+
+Puma = | 2 | en:Puma (brand)
+Fondatorul ei era certat cu fratele lui.
+Un oraș întreg s-a împărțit din cauza rivalității lor.
+Sediul ei e la Herzogenaurach.
+Usain Bolt i-a purtat pantofii.
+Sigla ei e o felină care sare.
+
+LEGO = Lego | 1 | en:Lego
+Numele înseamnă „joacă-te bine”, în daneză.
+Prima fabrică a fost a unui tâmplar.
+Produce, după număr, cele mai multe anvelope din lume.
+Te doare rău când calci pe ele desculț.
+Sunt cuburile care se îmbină.
+
+Barbie = Păpușa Barbie | 1 | Barbie
+A apărut în 1959.
+Numele ei complet e Barbara Millicent Roberts.
+A fost astronaut, medic și președinte.
+Margot Robbie a jucat-o într-un film.
+E păpușa blondă, iubita lui Ken.
+
+IKEA = Ikea | 1 | IKEA
+A fost fondată de un tânăr de 17 ani.
+Produsele ei au nume suedeze.
+Vinde și chiftele.
+Drumul prin magazin e un labirint.
+Mobila ei o montezi singur.
+
+Rolex = | 2 | Rolex
+Firma s-a mutat de la Londra la Geneva.
+Un model a mers până la cel mai adânc loc din ocean.
+Sigla ei e o coroană.
+Multe copii ale ei se vând pe plajă.
+E cea mai cunoscută marcă de ceasuri de lux.
+
+Louis Vuitton = Vuitton; LV | 2 | en:Louis Vuitton
+Fondatorul ei făcea cufere pentru bogați.
+E o casă franceză.
+E una dintre cele mai copiate mărci din lume.
+Modelul ei are litere suprapuse și flori.
+Face genți scumpe, cu inițialele L și V.
+
+Disney = Walt Disney; The Walt Disney Company | 1 | en:The Walt Disney Company
+A fost fondată în 1923.
+Deține Marvel, Pixar și Star Wars.
+Are parcuri de distracții pe trei continente.
+Sigla ei e un castel.
+Mickey Mouse e simbolul ei.

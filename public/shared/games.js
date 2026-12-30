@@ -1,7 +1,7 @@
 // Catalogul jocurilor, comun serverului și interfeței: ce scrie pe prezentare, câți jucători și ce se poate configura.
 // Un joc devine jucabil când primește `settings` aici, un motor în src/games/ și ecrane în public/games/.
 import { DOMAINS } from "./categories.js";
-import { AUCTION, CHAIN_FIELDS, FIELDS, HEARTS, LINK } from "./knockout.js";
+import { ALPHABET_FIELDS, AUCTION, CHAIN_FIELDS, CLUES, CONQUEST, FIELDS, HEARTS, LINK } from "./knockout.js";
 import { CATEGORIES, MIND, SETTINGS } from "./rules.js";
 
 /** Domeniile scoase de gazdă, la jocurile de eliminare. */
@@ -123,8 +123,28 @@ export const GAMES = {
       `Dacă reușește, ia ${AUCTION.win} puncte pentru fiecare răspuns promis. Dacă nu, pierde câte ${AUCTION.lose}. O prezicere bună aduce ${AUCTION.right}.`,
     ],
   },
-  alfabet: { name: "Cucerește alfabetul", short: "Capturează litere.", long: "Fiecare literă are un stăpân: cine dă răspunsul cel mai bun pe ea.", players: [2, 6], minutes: 8, rules: ["Alegi litera pe care ataci.", "Litera câștigată rămâne a ta până o ia altul.", "La final numeri literele."] },
-  ghiceste: { name: "Ghicește", short: "Descoperă cuvântul din indicii.", long: "Indiciile apar pe rând. Cu cât ghicești mai devreme, cu atât iei mai mult.", players: [2, 10], minutes: 5, rules: ["Cinci indicii, de la vag la evident.", "O singură încercare pe indiciu.", "Punctele scad cu fiecare indiciu."] },
+  alfabet: {
+    name: "Cucerește alfabetul", short: "Ia litera înaintea lor.", players: [2, 10], minutes: 10, settings: { without: { ...OPEN, options: ALPHABET_FIELDS }, rounds: { options: [3, 5, 7, 10], default: 5 } },
+    long: "O categorie, o tablă plină de litere. Primul răspuns bun pe o literă o face a ta până la finalul rundei.",
+    rules: [
+      `Votați categoria, apoi scrieți toți deodată, timp de ${CONQUEST.ms / 1000} de secunde.`,
+      `Un răspuns bun îți dă litera cu care începe și ${CONQUEST.points} puncte. Fiecare literă se ia o singură dată.`,
+      "Pe tablă sunt doar literele cu destule răspunsuri cunoscute la categoria votată.",
+      "Greșelile și literele deja luate nu costă nimic. Același răspuns nu merge de două ori, nici sub alt nume.",
+      "Runda se termină când nu mai e nicio literă liberă sau când expiră timpul. Punctele se adună.",
+    ],
+  },
+  ghiceste: {
+    name: "Ghicește", short: "Descoperă cuvântul din indicii.", players: [2, 10], minutes: 6, settings: { rounds: ROUNDS },
+    long: "Cinci indicii, de la vag la evident. Cu cât ghicești mai devreme, cu atât iei mai mult.",
+    rules: [
+      `Toți căutați același răspuns. La fiecare ${CLUES.ms / 1000} secunde mai apare un indiciu, iar cele vechi rămân.`,
+      "Ai o singură încercare la fiecare indiciu. Dacă greșești, îl aștepți pe următorul.",
+      `Primul indiciu aduce ${CLUES.points[0]} de puncte, apoi ${CLUES.points.slice(1, -1).join(", ")} și ${CLUES.points.at(-1)}.`,
+      "Toți cei care ghicesc iau punctele indiciului la care au ajuns, oricine a fost mai rapid.",
+      "Merg și numele de familie, alte denumiri cunoscute și greșelile mici de scriere.",
+    ],
+  },
 };
 
 /** Restul catalogului e doar prezentat, cu „În curând”. */

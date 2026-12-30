@@ -19,9 +19,11 @@ import * as ultimul from "./games/ultimul.js";
 import * as telepatie from "./games/telepatie.js";
 import * as lant from "./games/lant.js";
 import * as licitatie from "./games/licitatie.js";
+import * as alfabet from "./games/alfabet.js";
+import * as ghiceste from "./games/ghiceste.js";
 
 /** Interfața fiecărui joc jucabil: `create(kit)` face ecranele partidei, `OPTIONS` și `summary` descriu regulile alese de gazdă. */
-const UI = { classic, fulger, unic, maraton, bomba, supravietuire, ultimul, telepatie, lant, licitatie };
+const UI = { classic, fulger, unic, maraton, bomba, supravietuire, ultimul, telepatie, lant, licitatie, alfabet, ghiceste };
 
 let net = null;
 let me = null;
@@ -201,7 +203,7 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 6, token, name: myself().name, look: user ? { char: user.char } : look },
+    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 7, token, name: myself().name, look: user ? { char: user.char } : look },
     onMessage,
     onOnline: (ok) => {
       lost = !ok && Boolean(state);

@@ -1,0 +1,355 @@
+## Spațiu
+Soare = Sun; Soarele | 1 | Soare
+Are peste 99% din toată masa din jur.
+Lumina de la el ajunge la noi în opt minute.
+E o minge de gaz fierbinte.
+Aztecii i se închinau.
+Fără el nu ar exista zi.
+
+Lună = Luna; Moon | 1 | Luna
+Se depărtează de noi cam patru centimetri pe an.
+Ne arată mereu aceeași față.
+Provoacă mareele.
+Oamenii au pășit pe ea în 1969.
+E singurul satelit natural al Pământului.
+
+Marte = Mars; Planeta Marte | 1 | en:Mars
+Are doi sateliți mici, Phobos și Deimos.
+Are cel mai înalt vulcan din Sistemul Solar.
+O zi de acolo durează puțin peste 24 de ore.
+Roboți trimiși de NASA îi cercetează solul.
+E Planeta Roșie.
+
+Jupiter = Planeta Jupiter | 2 | Jupiter
+O zi acolo durează mai puțin de zece ore.
+Are zeci de sateliți, printre care Europa și Ganymede.
+O furtună uriașă de acolo durează de secole.
+Poartă numele celui mai puternic zeu roman.
+E cea mai mare planetă din Sistemul Solar.
+
+Saturn = Planeta Saturn | 2 | Saturn
+Dacă ar exista o apă destul de mare, ar pluti.
+Titan e cel mai mare satelit al lui.
+Sâmbăta, în engleză, îi poartă numele.
+E o planetă gazoasă.
+E celebră pentru inelele ei.
+
+Pluto = Planeta Pluto | 2 | Pluto
+A fost descoperit în 1930.
+Numele lui a fost propus de o fetiță de 11 ani.
+Are o pată mare în formă de inimă.
+A pierdut un titlu important în 2006.
+E planeta pitică exclusă din lista planetelor.
+
+Calea Lactee = Milky Way; Galaxia Calea Lactee | 2 | Calea Lactee
+Conține sute de miliarde de stele.
+Numele ei vine de la un mit cu zeița Hera.
+Are formă de spirală.
+În nopțile fără lumină artificială se vede ca o dungă albă.
+E galaxia în care trăim.
+
+Gaură neagră = Black hole; Găuri negre; Gaura neagra | 2 | Gaură neagră
+Decurge din teoria lui Einstein, care se îndoia de ea.
+Se poate naște din moartea unei stele uriașe.
+Prima fotografie a uneia a apărut în 2019.
+Timpul trece mai greu lângă ea.
+Nici lumina nu scapă din ea.
+
+## Știință
+Apă = Water; H2O; Apa | 1 | Apă
+E mai ușoară când îngheață.
+Acoperă mai mult de două treimi din Pământ.
+Corpul omului are peste jumătate din ea.
+Fierbe la 100 de grade.
+E făcută din hidrogen și oxigen și o bei când ți-e sete.
+
+Aur = Gold; Aurul | 1 | Aur
+Nu ruginește.
+În natură se găsește și sub formă de pepite.
+A atras mii de oameni în California, în 1849.
+Se scotea odinioară la Roșia Montană.
+Medalia pentru locul întâi îi poartă numele.
+
+Diamant = Diamond; Diamante; Briliant | 2 | Diamant
+E făcut din carbon, la fel ca mina de creion.
+Se formează la mare adâncime.
+Greutatea lui se măsoară în carate.
+Poate fi zgâriat numai de unul ca el.
+Se pune pe inelul de logodnă.
+
+ADN = DNA; Acid dezoxiribonucleic | 2 | ADN
+Se găsește în aproape toate celulele tale.
+Seamănă cu o scară răsucită.
+Watson și Crick i-au descris forma.
+E folosit de poliție ca să găsească vinovați.
+Conține informația moștenită de la părinți.
+
+Gravitație = Gravity; Gravitatia; Forța gravitațională; Gravitația | 1 | Gravitație
+E mult mai slabă pe Lună.
+Ține planetele pe orbită.
+Astronauții par să scape de ea.
+Newton a explicat-o, pornind de la un măr.
+Din cauza ei cad obiectele.
+
+Pi = Numărul pi; 3,14; 3.14 | 2 | en:Pi
+Are o zi a lui, pe 14 martie.
+Are zecimale fără sfârșit.
+Arhimede l-a calculat destul de precis.
+E o literă grecească.
+Cu el afli lungimea unui cerc din diametru.
+
+Dinozaur = Dinozauri; Dinosaur; Dinozaurii | 1 | Dinozaur
+Păsările sunt urmașele lui.
+La Hațeg au trăit unii pitici.
+Unul celebru se numește T. rex.
+A dispărut acum 66 de milioane de ani.
+În „Jurassic Park” e readus la viață.
+
+Penicilină = Penicilina; Penicillin | 2 | Penicilină
+A fost descoperită în 1928.
+Totul a pornit de la un vas uitat pe masă.
+Vine de la un mucegai.
+Alexander Fleming a descoperit-o.
+E primul antibiotic celebru.
+
+Tabelul periodic = Tabelul lui Mendeleev; Tabelul periodic al elementelor; Tabelul Mendeleev; Periodic table | 2 | Tabelul periodic
+Autorul lui a lăsat locuri libere pentru ce nu se descoperise.
+A apărut în 1869.
+Are peste o sută de căsuțe.
+Stă pe peretele laboratorului de chimie.
+Mendeleev l-a creat, ca să așeze elementele.
+
+Inimă = Heart; Inima; Cord | 1 | Inimă
+Începe să lucreze înainte să te naști.
+Nu ia niciodată pauză.
+Are patru camere.
+Sportivii o au mai lentă în repaus.
+Bate și pompează sângele.
+
+Creier = Brain; Creierul | 1 | Creier
+Consumă cam o cincime din energia corpului.
+Nu simte durere.
+E format din două emisfere.
+Seamănă cu un miez de nucă.
+Cu el gândești.
+
+## Mitologie și povești
+Zeus = Zevs | 1 | Zeus
+A fost crescut în ascuns, în Creta.
+Tatăl lui voia să îl înghită.
+Era vestit pentru aventuri și multe deghizări.
+Arunca fulgere.
+E regele zeilor din Olimp.
+
+Hercule = Heracle; Hercules; Herakles | 2 | Hercule
+În leagăn a sugrumat doi șerpi.
+Era pe jumătate zeu.
+O stațiune de la noi îi poartă numele.
+A învins leul din Nemeea.
+E eroul celor douăsprezece munci.
+
+Medusa = Gorgona Medusa; Gorgona | 2 | Medusa
+Fusese o femeie frumoasă, spun unele povești.
+Sigla casei Versace e chipul ei.
+A fost învinsă cu ajutorul unui scut-oglindă.
+Perseu i-a tăiat capul.
+Avea șerpi în loc de păr.
+
+Calul troian = Calul din Troia; Trojan horse | 2 | Calul troian
+Laocoon a avertizat împotriva lui.
+Ideea lui i se atribuie lui Ulise.
+Părea un cadou pentru zei.
+Un virus de calculator îi poartă numele.
+Era din lemn și ascundea soldați.
+
+Atlantida = Atlantis | 2 | Atlantida
+Platon a scris primul despre ea.
+Mulți au căutat-o, dar nimeni nu a găsit-o.
+Unii o leagă de insula Santorini.
+A fost pedepsită de zei, spune povestea.
+E cetatea scufundată în mare.
+
+Dracula = Contele Dracula | 1 | en:Count Dracula
+Romanul despre el a apărut în 1897.
+Autorul lui, Bram Stoker, nu a fost niciodată în România.
+Bela Lugosi l-a jucat la Hollywood.
+Locuiește într-un castel din Transilvania.
+E cel mai cunoscut vampir.
+
+Pinocchio = Pinochio | 1 | Pinocchio
+A fost inventat de scriitorul Carlo Collodi.
+Un greiere încearcă să îl sfătuiască.
+Este înghițit de un monstru marin.
+Gepetto l-a cioplit din lemn.
+Îi crește nasul când minte.
+
+Albă ca Zăpada = Alba ca Zapada; Snow White | 1 | Albă ca Zăpada
+A fost primul lungmetraj animat Disney.
+Povestea ei e scrisă de frații Grimm.
+O regină vorbește cu o oglindă despre ea.
+Mușcă dintr-un măr otrăvit.
+Locuiește cu șapte pitici.
+
+Cenușăreasa = Cinderella; Cenusareasa | 1 | Cenușăreasa
+Povestea ei are sute de variante în lume.
+Primește ajutor de la o zână.
+Trebuie să ajungă acasă la miezul nopții.
+Un dovleac devine trăsura ei.
+Își pierde pantoful la bal.
+
+Moș Crăciun = Santa Claus; Mos Craciun; Santa | 1 | Moș Crăciun
+Originea lui e legată de un episcop din Turcia de azi.
+Copiii îi scriu în Laponia.
+Lucrează practic o singură noapte pe an.
+Are reni, dintre care unul cu nasul roșu.
+Intră pe horn și lasă cadouri sub brad.
+
+Făt-Frumos = Fat Frumos; Făt Frumos | 1 | Făt-Frumos
+Apare și într-o poveste scrisă de Eminescu.
+Crește într-un an cât alții în zece.
+Calul lui mănâncă jăratic.
+Se luptă cu Zmeul.
+O salvează pe Ileana Cosânzeana.
+
+## Artă și cărți
+Mona Lisa = Gioconda; La Gioconda | 1 | Mona Lisa
+E mai mică decât se așteaptă turiștii.
+A fost furată în 1911.
+Pictura e protejată de un geam rezistent la gloanțe.
+Se află la Luvru.
+Zâmbetul ei e misterios.
+
+Biblia = Bible; Sfânta Scriptură; Scriptura | 1 | Biblia
+E cea mai tipărită carte din lume.
+A fost tradusă în mii de limbi.
+Gutenberg a tipărit-o printre primele.
+Are un Vechi și un Nou Testament.
+Se citește la biserică.
+
+Micul Prinț = Le Petit Prince; The Little Prince; Micul Print | 2 | Micul Prinț
+Autorul ei a fost aviator.
+A apărut în 1943.
+Începe cu un desen care pare o pălărie.
+O vulpe cere să fie îmblânzită.
+Eroul vine de pe un asteroid cu un trandafir.
+
+Romeo și Julieta = Romeo si Julieta; Romeo and Juliet; Romeo & Juliet | 1 | Romeo și Julieta
+Se petrece la Verona.
+Familiile lor se numesc Montague și Capulet.
+A fost scrisă de Shakespeare.
+Totul se sfârșește rău, din cauza unei scrisori întârziate.
+Scena cu balconul e cea mai celebră.
+
+Don Quijote = Don Quixote; Don Quijote de la Mancha | 2 | Don Quijote
+A fost scris de Miguel de Cervantes.
+Calul lui se numește Rocinante.
+A citit prea multe cărți cu cavaleri.
+Sancho Panza îl însoțește.
+S-a luptat cu morile de vânt.
+
+Baltagul = | 2 | en:The Hatchet
+A apărut în 1930.
+A fost scris de Mihail Sadoveanu.
+E o carte studiată la școală.
+Un câine ajută la descoperirea adevărului.
+Vitoria Lipan își caută soțul dispărut.
+
+Miorița = Miorita | 2 | Miorița
+A fost publicată de Vasile Alecsandri.
+Nu are un autor cunoscut.
+„Pe-un picior de plai” e începutul ei.
+Trei ciobani apar în ea.
+O oiță își avertizează stăpânul.
+
+Luceafărul = Luceafarul; Luceafărul de Mihai Eminescu | 2 | en:Luceafărul (poem)
+A apărut în 1883.
+Are 98 de strofe.
+Se spune așa și planetei Venus.
+Hyperion și Cătălina sunt personajele.
+E cel mai cunoscut poem al lui Eminescu.
+
+## Istorie și sărbători
+Revoluția franceză = Revolutia franceza; French Revolution | 2 | Revoluția franceză
+A început din cauza foametei și a taxelor.
+A schimbat și calendarul, cu luni noi.
+Deviza ei era „Libertate, egalitate, fraternitate”.
+Ludovic al XVI-lea a fost ghilotinat.
+A început cu căderea Bastiliei, în 1789.
+
+Zidul Berlinului = Berlin Wall; Zidul din Berlin | 2 | Zidul Berlinului
+A fost ridicat într-o singură noapte de august.
+A despărțit familii timp de 28 de ani.
+Bucăți din el se vând ca suvenir.
+A căzut pe 9 noiembrie 1989.
+Despărțea estul de vestul capitalei Germaniei.
+
+Al Doilea Război Mondial = Al doilea razboi mondial; World War 2; WW2; World War II | 1 | Al Doilea Război Mondial
+A durat șase ani.
+A început cu invadarea Poloniei.
+A luat viața a zeci de milioane de oameni.
+Debarcarea din Normandia a fost un moment decisiv.
+S-a terminat în 1945.
+
+Marea Unire = Marea Unire din 1918; Unirea din 1918; Unirea; Unirea Transilvaniei cu România | 2 | Marea Unire
+Un episcop a citit rezoluția în fața mulțimii.
+S-a petrecut la sfârșitul Primului Război Mondial.
+Regele era Ferdinand.
+E legată de orașul Alba Iulia.
+O sărbătorim pe 1 decembrie.
+
+Jocurile Olimpice = Olimpiada; Olympic Games; Olimpiadă; Jocurile Olimpice de vară | 1 | Jocurile Olimpice
+În Antichitate, participanții concurau goi.
+Varianta modernă a început în 1896.
+Au loc o dată la patru ani.
+Flacăra e aprinsă în Grecia.
+Simbolul lor are cinci inele.
+
+Halloween = Noaptea vrăjitoarelor | 1 | Halloween
+Are origini celtice.
+Se ține pe 31 octombrie.
+Copiii adună dulciuri din casă în casă.
+Se sculptează dovlecii.
+E noaptea în care te costumezi în monstru.
+
+Mărțișor = Martisor; Mărțișorul; Mărțișoare | 1 | Mărțișor
+E inclus în patrimoniul UNESCO.
+Îl au și bulgarii, sub alt nume.
+Legenda lui vorbește despre Baba Dochia.
+Are un șnur roșu cu alb.
+Se dăruiește de 1 martie.
+
+## Sport și jocuri
+Șah = Chess; Șahul; Sah | 1 | Șah
+A apărut în India.
+Un calculator l-a învins pe campionul mondial în 1997.
+Are mai multe partide posibile decât atomi în univers.
+Se joacă pe 64 de pătrate.
+Se termină când spui „mat”.
+
+Fotbal = Football; Soccer; Fotbalul | 1 | Fotbal
+Regulile moderne au fost scrise la Londra, în 1863.
+E cel mai urmărit sport din lume.
+Un meci are două reprize de 45 de minute.
+Portarul e singurul care are voie cu mâna.
+Două echipe de câte 11 aleargă după o minge.
+
+Tenis = Tennis; Tenis de câmp | 1 | Tenis
+Punctele se numără ciudat: 15, 30, 40.
+Zero se spune adesea „love”, în engleză.
+Se joacă pe zgură, iarbă sau hard.
+Wimbledon e cel mai vechi turneu al lui.
+Simona Halep l-a practicat cu racheta în mână.
+
+Monopoly = | 1 | en:Monopoly (game)
+Primele idei au aparținut lui Elizabeth Magie.
+A stricat multe prietenii.
+Poți ajunge la închisoare.
+Primești bani când treci de Start.
+Cumperi străzi și construiești hoteluri.
+
+Cubul Rubik = Rubik; Cubul lui Rubik; Rubik's Cube; Cub Rubik | 1 | Cubul Rubik
+A fost inventat de un profesor ungur.
+A apărut în anii '70.
+Unii îl rezolvă în mai puțin de cinci secunde.
+Are șase culori.
+Îl răsucești până când fiecare față are o singură culoare.

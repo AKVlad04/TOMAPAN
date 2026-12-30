@@ -43,13 +43,13 @@ export function keysOf(category, written) {
   return [...new Set(isOriginal(category) ? [bare] : [toKey(text), bare, toKey(short(text))])].filter((k) => k.length > 1);
 }
 /** „o umbrelă” → „umbrelă” */
-const short = (text) => text.replace(/^(un|o|niste|the) (?=..)/, "");
+export const short = (text) => text.replace(/^(un|o|niste|the) (?=..)/, "");
 
 // „ursul” → „urs”, „leul” → „leu”, „câinele” → „câine”, „cafeaua” → „cafea”, „vulpea” → „vulpe”, „urșii” → „urși”
 const ARTICLES = [[/ul$/, ""], [/l$/, ""], [/le$/, ""], [/ua$/, ""], [/(?<=[ei])a$/, "e"], [/ii$/, "i"]];
 const PLAIN = ["tari", "orase", "nume"]; // aici terminația face parte din nume
 
-function withoutArticle(category, text) {
+export function withoutArticle(category, text) {
   if (PLAIN.includes(category)) return [];
   const [first, ...rest] = text.split(" ");
   return ARTICLES.flatMap(([ending, replacement]) => {
@@ -57,6 +57,12 @@ function withoutArticle(category, text) {
     if (word.endsWith("ee")) word = word.slice(0, -1);
     return word !== first && word.length >= 3 ? [[word, ...rest].join("")] : [];
   });
+}
+
+/** E cheia un răspuns știut, la orice categorie? Caută direct în text: indexul tuturor ar ține prea mult. */
+export function isKnown(key) {
+  const line = new RegExp(`\\|${key}(\\||\\n|$)`);
+  return [...Object.keys(dictionary), ...Object.keys(library)].some((c) => baseOf(c).some(([, text]) => line.test(text)));
 }
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz";
@@ -78,7 +84,7 @@ function* typos(key) {
   }
 }
 
-function correct(index, key) {
+export function correct(index, key) {
   if (key.length < MIN_TYPO) return null;
   const matches = new Set();
   for (const candidate of typos(key)) {
@@ -146,6 +152,13 @@ export function writtenAs(category, letter, value, { name }, extra) {
   const key = toKey(value), text = String(value).trim();
   if (key === toKey(name) || !over(indexFor(category, isOriginal(category) ? letter : undefined), extra).has(key)) return name;
   return text[0].toUpperCase() + text.slice(1);
+}
+
+/** Litera unui răspuns bun, fără termenul geografic sau articolul din față: „Insula Creta” e la C și „o umbrelă” la U, dar „O noapte furtunoasă” la O. */
+export function initialOf(category, value, { letter }, extra) {
+  if (isOriginal(category)) return letter;
+  const text = normalize(value), bare = stripPrefix(category, text), whole = bare === text && over(indexFor(category), extra).has(toKey(text));
+  return (whole ? text : short(bare))[0].toUpperCase();
 }
 
 /** Un răspuns judecat pe loc, în jocurile de eliminare. Cu literă, la categoriile din bibliotecă forma scrisă trebuie să înceapă cu ea. */

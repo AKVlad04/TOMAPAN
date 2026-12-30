@@ -197,8 +197,8 @@ test("istoricul ține minte jocul; statisticile Clasic nu văd celelalte jocuri"
   const ana = await readStats(db, "ana");
   assert.deepEqual([ana.games.length, ana.total.n, ana.bestRound], [0, 0, null]);
   assert.deepEqual(ana.modes.map((m) => ({ ...m })), [
-    { mode: "fulger", games: 1, wins: 1, average: 95, record: 95, tens: 7, bonus: 25, stops: 0, finals: 1 },
-    { mode: "maraton", games: 1, wins: 1, average: 15, record: 15, tens: 1, bonus: 0, stops: 0, finals: 1 },
+    { mode: "fulger", games: 1, wins: 1, average: 95, record: 95, tens: 7, bonus: 25, stops: 0, finals: 1, fast: 7 },
+    { mode: "maraton", games: 1, wins: 1, average: 15, record: 15, tens: 1, bonus: 0, stops: 0, finals: 1, fast: 0 },
   ]);
   const full = await readGame(db, "dan", run.saves[0].id);
   assert.deepEqual([full.mode, full.rounds[0].letter, full.answers.length], ["maraton", "", 4]);
