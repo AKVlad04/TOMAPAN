@@ -1,13 +1,14 @@
 // Punctaj și litere. Fără stare și fără rețea.
-import { entriesOf, isRight } from "../public/shared/rules.js";
+import { MIND, entriesOf, isRight, rootOf } from "../public/shared/rules.js";
 import { check, checkFree } from "./validation.js";
 import { extraOf, infoOf } from "./words.js";
 
-/** Punctele unui răspuns corect: `alone` = nimeni altcineva n-a avut unul, `same` = l-a dat și alt jucător. */
+/** Punctele unui răspuns corect: `alone` = nimeni altcineva n-a avut unul, `same` = câți alții l-au mai dat. */
 const POINTS = {
   classic: (alone, same) => (alone ? 20 : same ? 5 : 10),
   unic: (alone, same) => (same ? 0 : 10),
   maraton: (alone, same) => (same ? 5 : 10),
+  telepatie: (alone, same) => same * MIND.points,
 };
 export const STREAK = { from: 3, points: 5 }; // Fulger: de la a treia categorie la rând, câte atâtea puncte în plus
 
@@ -26,10 +27,10 @@ export function scoreCells(cells, mode = "classic") {
       seen.add(key);
       if (!isRight(c)) continue;
       right.add(player);
-      authors.set(c.id, (authors.get(c.id) ?? new Set()).add(player));
+      authors.set(rootOf(c), (authors.get(rootOf(c)) ?? new Set()).add(player));
     }
     for (const [player, c] of entries) {
-      c.points = !isRight(c) || c.repeat ? 0 : points(right.size === 1, authors.get(c.id).size > 1);
+      c.points = !isRight(c) || c.repeat ? 0 : points(right.size === 1, authors.get(rootOf(c)).size - 1);
       totals[player] += c.points;
     }
   }

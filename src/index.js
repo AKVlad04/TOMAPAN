@@ -80,8 +80,8 @@ export default {
 /** Aplicațiile instalate înainte de M7.2 știu doar primele zece personaje și s-ar opri la restul. De scos după ce se actualizează toate. */
 const legacy = (state) => JSON.parse(JSON.stringify(state, (key, value) => (key === "char" ? value % 10 : value)));
 
-/** Aplicațiile dinainte de M8 știu doar Clasic, cele dinainte de M8.2 nu știu votul din Maraton, iar jocurile de eliminare au venit cu M9. La reîncărcare o primesc pe cea nouă. */
-const outdated = (mode, v = 0) => v < ({ classic: 0, fulger: 3, unic: 3, maraton: 4 }[mode] ?? (mode ? 5 : 3));
+/** Aplicațiile dinainte de M8 știu doar Clasic, cele dinainte de M8.2 nu știu votul din Maraton, iar jocurile de eliminare au venit cu M9, Telepatie, Lanț și Licitația cu M10. La reîncărcare o primesc pe cea nouă. */
+const outdated = (mode, v = 0) => v < ({ classic: 0, fulger: 3, unic: 3, maraton: 4, bomba: 5, supravietuire: 5, ultimul: 5 }[mode] ?? (mode ? 6 : 3));
 const OUTDATED = "Închide și redeschide aplicația ca să primești jocurile noi.";
 
 /** O cameră = un Durable Object. Aici sunt doar conexiunile, salvarea și alarma; regulile sunt în game.js. */

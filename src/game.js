@@ -104,11 +104,13 @@ function toLobby(room) {
 /** Partida s-a jucat până la capăt, dar s-a plecat înainte de podium: e încheiată, nu abandonată. */
 export const conclude = (room, now) => engine(room)?.conclude(room, now);
 
+const NO_CATEGORY = "Nu mai e nicio categorie de jucat. Adaugă domenii din Regulile.";
 function start(room, now) {
   if (!playable(room.mode) || !engine(room)) return { error: "Alegeți întâi jocul." };
   const { name, players: [min, max] } = GAMES[room.mode];
   if (online(room).length < min) return { error: `E nevoie de minimum ${min} jucători conectați.` };
   if (active(room).length > max) return { error: `${name} se joacă în cel mult ${max}.` };
+  if (engine(room).pool?.(room) === 0) return { error: NO_CATEGORY };
   return engine(room).start(room, now);
 }
 
@@ -212,6 +214,7 @@ export function publicState(room, now) {
     mode: room.mode,
     settings: room.settings,
     host: room.host,
+    pool: room.phase === "lobby" ? game?.pool?.(room) : undefined, // cu zero, telefonul gazdei spune de ce nu se poate porni
     players: active(room).map((p) => ({
       id: p.id,
       user: p.user,

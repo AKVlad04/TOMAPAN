@@ -1,11 +1,12 @@
 // Catalogul jocurilor, comun serverului și interfeței: ce scrie pe prezentare, câți jucători și ce se poate configura.
 // Un joc devine jucabil când primește `settings` aici, un motor în src/games/ și ecrane în public/games/.
 import { DOMAINS } from "./categories.js";
-import { FIELDS } from "./knockout.js";
-import { CATEGORIES, SETTINGS } from "./rules.js";
+import { AUCTION, CHAIN_FIELDS, FIELDS, HEARTS, LINK } from "./knockout.js";
+import { CATEGORIES, MIND, SETTINGS } from "./rules.js";
 
 /** Domeniile scoase de gazdă, la jocurile de eliminare. */
-const OPEN = { options: FIELDS, many: true, default: [] };
+const OPEN = { options: FIELDS, many: true, default: [] }, ALL = { ...OPEN, options: Object.keys(DOMAINS) };
+const ROUNDS = { options: [3, 5, 7, 10, 15, 20], default: 5 };
 
 export const GAMES = {
   classic: {
@@ -43,7 +44,7 @@ export const GAMES = {
   maraton: {
     name: "Maraton", short: "O categorie, cât mai multe răspunsuri.", players: [2, 10], minutes: 5,
     // `without` e o listă: domeniile scoase de gazdă; cel puțin unul rămâne
-    settings: { without: { options: Object.keys(DOMAINS), many: true, default: [] }, seconds: { options: [30, 60, 90, 120, 150, 180], default: 60 }, rounds: { options: [1, 2, 3, 5], default: 3 } },
+    settings: { without: ALL, seconds: { options: [30, 60, 90, 120, 150, 180], default: 60 }, rounds: { options: [1, 2, 3, 5], default: 3 } },
     long: "Votați în secret o categorie din trei. Apoi scrii, trimiți, scrii iar, fără nicio literă impusă, până se termină timpul.",
     rules: [
       "Votul durează zece secunde. La egalitate alege norocul, iar dacă majoritatea cere „Altele”, vin alte trei categorii.",
@@ -74,7 +75,8 @@ export const GAMES = {
       "Zece secunde în prima rundă, apoi cu una mai puțin, până la patru. Mai târziu apar și litere.",
       "Orice răspuns bun te salvează, chiar dacă l-au dat și alții. Dacă greșești, mai încerci până expiră timpul.",
       "Fără răspuns bun, se sparge un balon.",
-      "Cinci răspunsuri bune la rând aduc un balon înapoi, dar niciodată mai mult de trei.",
+      `Cinci răspunsuri bune la rând aduc un balon înapoi, dar niciodată mai mult de trei și doar până la runda ${HEARTS.heal}.`,
+      `După runda ${HEARTS.calm} începe moartea subită: fiecare rămâne cu un singur balon.`,
       "Dacă rămâneți toți deodată fără baloane, câștigă primul care răspunde bine.",
     ],
   },
@@ -89,10 +91,39 @@ export const GAMES = {
       "Finala se joacă în doi, pe un scaun de aur: câștigă primul cu două confruntări.",
     ],
   },
-  telepatie: { name: "Telepatie", short: "Scrie ce scriu și ceilalți.", long: "Nu cauți răspunsul bun, cauți răspunsul la care se gândește toată lumea.", players: [3, 10], minutes: 5, rules: ["Toți văd aceeași categorie.", "Primești câte un punct pentru fiecare om cu același răspuns.", "Fără semne pe sub masă."] },
-  lant: { name: "Lanț", short: "Ultima literă devine prima.", long: "Fiecare cuvânt începe cu litera la care s-a terminat cel dinainte.", players: [2, 8], minutes: 4, rules: ["Cuvintele nu se repetă.", "Lanțul rupt costă un punct.", "Lanțul lung dă bonus."] },
+  telepatie: {
+    name: "Telepatie", short: "Scrie ce scriu și ceilalți.", players: [3, 10], minutes: 5, settings: { without: ALL, rounds: ROUNDS },
+    long: "Nu cauți răspunsul bun, cauți răspunsul la care se gândește toată lumea.",
+    rules: [
+      `Votați categoria, apoi aveți toți ${MIND.ms / 1000} secunde pentru un singur răspuns. Nimeni nu vede ce scrii.`,
+      `Iei ${MIND.points} puncte pentru fiecare om cu același răspuns bun. Dacă ești singur cu el, nu iei nimic.`,
+      "Două răspunsuri care înseamnă același lucru se pot uni prin vot anonim.",
+      `Dacă te potrivești cu cineva ${MIND.every} runde la rând, luați amândoi încă ${MIND.bonus} puncte. La fel la fiecare ${MIND.every} runde.`,
+    ],
+  },
+  lant: {
+    name: "Lanț", short: "Ultima literă devine prima.", players: [2, 10], minutes: 6, settings: { without: { ...OPEN, options: CHAIN_FIELDS } },
+    long: "Fiecare răspuns începe cu litera la care s-a terminat cel dinainte. Cine rămâne fără idei rupe lanțul.",
+    rules: [
+      "Votați categoria la începutul fiecărui lanț. Prima literă o alege jocul.",
+      `Răspundeți pe rând, câte ${LINK.ms / 1000} secunde fiecare. Dacă greșești, încerci din nou până expiră timpul.`,
+      "Un răspuns dat deja în lanț nu mai merge, nici sub alt nume.",
+      `Fără răspuns la timp, lanțul se rupe și pierzi una dintre cele ${LINK.lives} vieți. Ultimul rămas câștigă.`,
+      "Dacă dicționarul nu mai are nimic cu litera la care s-a ajuns, începe alt lanț și nu pierde nimeni.",
+    ],
+  },
+  licitatie: {
+    name: "Licitația", short: "Promite câte răspunsuri poți da.", players: [2, 10], minutes: 12, settings: { without: OPEN, rounds: ROUNDS },
+    long: "Licitezi câte răspunsuri poți scrie. Cine promite cel mai mult trebuie să se și țină de cuvânt.",
+    rules: [
+      `Votați categoria, apoi licitați pe rând. Ai ${AUCTION.turn / 1000} secunde să crești oferta sau să spui Pas; dacă nu apuci, e Pas.`,
+      "Cine spune Pas iese din licitația asta. Ultimul rămas trebuie să dea câte răspunsuri a promis.",
+      "Înainte de probă, ceilalți prezic în secret dacă reușește.",
+      `Are ${AUCTION.ms / 1000} de secunde. Greșelile și repetările nu costă nimic, dar nici nu se numără.`,
+      `Dacă reușește, ia ${AUCTION.win} puncte pentru fiecare răspuns promis. Dacă nu, pierde câte ${AUCTION.lose}. O prezicere bună aduce ${AUCTION.right}.`,
+    ],
+  },
   alfabet: { name: "Cucerește alfabetul", short: "Capturează litere.", long: "Fiecare literă are un stăpân: cine dă răspunsul cel mai bun pe ea.", players: [2, 6], minutes: 8, rules: ["Alegi litera pe care ataci.", "Litera câștigată rămâne a ta până o ia altul.", "La final numeri literele."] },
-  licitatie: { name: "Licitația", short: "Promite câte răspunsuri poți da.", long: "Licitezi câte răspunsuri poți scrie. Cine promite cel mai mult trebuie să se și țină de cuvânt.", players: [3, 8], minutes: 6, rules: ["Licitația crește din unu în unu.", "Câștigătorul scrie singur.", "Promisiunea neținută dă puncte celorlalți."] },
   ghiceste: { name: "Ghicește", short: "Descoperă cuvântul din indicii.", long: "Indiciile apar pe rând. Cu cât ghicești mai devreme, cu atât iei mai mult.", players: [2, 10], minutes: 5, rules: ["Cinci indicii, de la vag la evident.", "O singură încercare pe indiciu.", "Punctele scad cu fiecare indiciu."] },
 };
 

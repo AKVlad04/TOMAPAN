@@ -48,7 +48,7 @@ export function ballotUI(t, times) {
       more.innerHTML = "<span>Altele</span>";
       more.disabled = !open || !t.state.more;
       more.setAttribute("aria-pressed", mine === "altele");
-      title.textContent = choice ? (choice.tie ? "Alege norocul" : "Ați ales") : rerolls ? "Alte trei" : "Ce jucăm?";
+      title.textContent = choice ? (choice.tie ? "Alege norocul" : "Ați ales") : rerolls ? "Altele" : "Ce jucăm?";
       said.textContent = choice ? (Object.values(choice.counts).some(Boolean) ? t.infoOf(choice.winner).label : "N-a votat nimeni")
         : `${mine === "altele" ? "Vrei altele. " : mine != null ? "Ai votat, te poți răzgândi. " : "Vot secret. "}${voted} din ${online} au ales`;
       if (!choice || closed) return;

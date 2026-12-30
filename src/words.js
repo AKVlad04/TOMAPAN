@@ -52,12 +52,13 @@ export const infoOf = (words, id) => words?.categories.find((c) => c.id === id) 
 
 const MOST = 5000; // câte propuneri necontestate pot aștepta: peste atât, intră doar cele votate
 
-/** Se poate repeta oricând cu aceeași listă. O propunere: { category, id, name, voted, game, n, forms: [scrieri] }. */
+/** Se poate repeta oricând cu aceeași listă. O propunere: { category, id, name, voted, game, n, forms: [scrieri], alias: { id, name } dacă jucătorii l-au unit cu un răspuns din dicționar }. */
 export async function saveProposals(db, list, now) {
   const uses = [], heads = new Map();
-  for (const { category, id, name, voted = true, game = "vechi", n = 0, forms = [name] } of list) {
-    const at = `${category} ${id}`, head = heads.get(at) ?? [category, id, name.toWellFormed(), 0];
+  for (const { category, id, name, voted = true, game = "vechi", n = 0, forms = [name], alias } of list) {
+    const at = `${category} ${id}`, head = heads.get(at) ?? [category, id, name.toWellFormed(), 0, null, null];
     if (voted) head[3] = 1;
+    if (alias) head.splice(4, 2, alias.id, alias.name);
     heads.set(at, head);
     const count = {};
     for (const f of forms) { const w = f.trim().toWellFormed(); count[w] = (count[w] ?? 0) + 1; }
@@ -65,10 +66,10 @@ export async function saveProposals(db, list, now) {
   }
   const known = JSON.stringify([...heads.values()]);
   await db.batch([
-    db.prepare(`INSERT INTO proposals (cat, key, name, voted, first_at, last_at)
-      SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, ?2, ?2 FROM json_each(?1)
+    db.prepare(`INSERT INTO proposals (cat, key, name, voted, alias_of, alias_name, first_at, last_at)
+      SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4, value ->> 5, ?2, ?2 FROM json_each(?1)
       WHERE value ->> 3 OR (SELECT COUNT(*) FROM proposals WHERE status = 'nou' AND voted = 0) < ${MOST}
-      ON CONFLICT DO UPDATE SET voted = MAX(voted, excluded.voted), last_at = excluded.last_at`).bind(known, now),
+      ON CONFLICT DO UPDATE SET voted = MAX(voted, excluded.voted), alias_of = COALESCE(excluded.alias_of, alias_of), alias_name = COALESCE(excluded.alias_name, alias_name), last_at = excluded.last_at`).bind(known, now),
     db.prepare(`INSERT OR IGNORE INTO proposal_uses (cat, key, game, n, written, uses)
       SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4, value ->> 5 FROM json_each(?1)
       WHERE EXISTS (SELECT 1 FROM proposals WHERE cat = value ->> 0 AND key = value ->> 1)`).bind(JSON.stringify(uses)),

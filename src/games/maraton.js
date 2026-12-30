@@ -2,16 +2,10 @@
 // Faze: choosing → playing → collecting → results. Dicționarul judecă toate răspunsurile la final.
 import { CHOICE, MAX_ANSWER, MAX_WORDS, countFilled, wavesOf } from "../../public/shared/rules.js";
 import { active } from "../seats.js";
-import { WORDS, libraryOf } from "../words.js";
-import { ballot } from "./ballot.js";
+import { ballot, countOf, openCats } from "./ballot.js";
 import { closeAnswers, collect, roundGame } from "./rounds.js";
 
-/** Categoriile din care se poate alege, după regulile gazdei; dacă nu mai rămâne niciuna, toate. */
-function poolOf(room) {
-  const all = libraryOf(room[WORDS]), open = all.filter((c) => c.active && !room.settings.without?.includes(c.domain));
-  return open.length ? open : all;
-}
-const vote = ballot(CHOICE, poolOf, (room, now) => {
+const vote = ballot(CHOICE, (room) => openCats(room), (room, now) => {
   // Cine a intrat în timpul votului joacă și el runda.
   for (const p of active(room)) { room.answers[p.id] ??= []; room.times[p.id] ??= { at: [] }; }
   room.phase = "playing";
@@ -24,6 +18,7 @@ export const maraton = roundGame("maraton", {
   empty: () => [],
   times: () => ({ at: [] }),
   contests: 3,
+  pool: (room) => countOf(room),
 
   deal: vote.open,
   expire: (room, now) => (room.phase === "choosing" ? vote.tally(room, now) : collect(room, now)),

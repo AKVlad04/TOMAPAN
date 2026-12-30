@@ -1,6 +1,6 @@
 // Jocurile pe runde, pe telefon: extragerea, runda cu STOP, prezentarea, rezultatele, votul, clasamentul și podiumul.
 // Contractul cu app.js: modulul fiecărui joc dă `OPTIONS` și `summary` pentru reguli, iar `create(kit)`: `screens`, `route(open)`, `welcome(msg)`, `update(state, before, me)`, `message(msg)`, `save()` și `reset()`.
-import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NOTE, MIN_PLAYERS, REASONS, REVEAL, canContest, countFilled, entriesOf, inDictionary, isRight, lengthOf, stopRule } from "../shared/rules.js";
+import { CATEGORIES, LETTERS, MAX_ANSWER, MAX_NOTE, MIN_PLAYERS, REASONS, REVEAL, canContest, countFilled, entriesOf, inDictionary, isRight, lengthOf, rootOf, stopRule } from "../shared/rules.js";
 import { LIBRARY } from "../shared/categories.js";
 import { CROWN, ICON, TINT, guy } from "../art.js";
 import { EXIT, mood, pager } from "../flat.js";
@@ -42,6 +42,7 @@ export function rivals(t, box) {
 /**
  * `kit`: ce dă camera. `post` trimite fără anunț la eșec, `send` adaugă runda și anunță.
  * `game(tools)`: ce are jocul lui: { play: ecranul rundei, screens: ecrane în plus sau în loc, why(c, row): de ce are punctele astea,
+ * after: ecranul lui pentru tot ce urmează după rundă, în loc de prezentare, rezultate și clasament,
  * from(i): când a început categoria a i-a, în ms, empty(): foaia goală, sheet(answers): foaia primită la reconectare, payload(): ce se trimite din ea }.
  */
 export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, serverNow, self, isHost, nameOf, user, social }, game = () => ({})) {
@@ -405,12 +406,14 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
 
     vote(ctx) {
       const { n } = state.vote, contest = state.contests[n], { cat } = contest, { label } = infoOf(cat), place = /^\S+\p{Lu}/u.test(label) ? label : label[0].toLowerCase() + label.slice(1);
-      const about = entriesOf(state.results.cells, cat).filter(([, c]) => c.id === contest.id && canContest(c)), authors = state.results.players.filter((p) => about.some(([id]) => id === p.id)), [[, x]] = about, letter = letterOf(cat);
-      const eligible = state.vote.voters.includes(me), fixed = x.status === "corrected";
-      const who = authors.some((p) => p.id === me) ? "răspunsul tău" : `${fixed ? "" : "zice "}${esc(listNames(authors.slice(0, 2).map((p) => p.name)))}${authors.length > 2 ? ` și încă ${authors.length - 2}` : ""}`;
+      // La Telepatie se votează și dacă două răspunsuri (`y`: cel care rămâne) înseamnă același lucru.
+      const row = entriesOf(state.results.cells, cat), y = contest.into && row.find(([, c]) => c.id === contest.into)[1], roots = y && [rootOf(row.find(([, c]) => c.id === contest.id)[1]), rootOf(y)];
+      const about = row.filter(([, c]) => (y ? c.id != null && roots.includes(rootOf(c)) : c.id === contest.id && canContest(c))).sort(([, a], [, b]) => (b.id === contest.id) - (a.id === contest.id)), authors = state.results.players.filter((p) => about.some(([id]) => id === p.id)), [[, x]] = about, letter = letterOf(cat);
+      const eligible = state.vote.voters.includes(me), fixed = !y && x.status === "corrected", what = y ? `${judged(x)} = ${judged(y)}` : judged(x);
+      const who = y ? esc(listNames(authors.slice(0, 3).map((p) => (p.id === me ? "tu" : p.name)))) : authors.some((p) => p.id === me) ? "răspunsul tău" : `${fixed ? "" : "zice "}${esc(listNames(authors.slice(0, 2).map((p) => p.name)))}${authors.length > 2 ? ` și încă ${authors.length - 2}` : ""}`;
       const forms = [...new Set(about.map(([, c]) => `„${written(c)}”`))];
-      ctx.el.innerHTML = `<header class="vh"><span class="tile">${signOf(infoOf(cat))}</span><h1>${fixed ? "Acceptăm corectura?" : `Merge la ${place}${letter ? ` cu ${letter}` : ""}?`}</h1><strong role="timer"></strong></header><div class="fuse"><i></i></div><div class="sign"><b>${esc(judged(x))}</b></div><div class="by">${authors.slice(0, 3).map((p) => guy(p.char, "worry")).join("")}<span>${who}${fixed ? `, scris ${esc(listNames(forms))}` : ""}</span><a href="https://www.google.com/search?q=${encodeURIComponent(`${judged(x)} ${label}`)}" target="_blank" rel="noopener noreferrer">${ICON.search}Google</a></div>
-        <div class="urn" aria-hidden="true"></div><p class="tally" role="status"></p><div class="ring2"><button class="no" data-bleed><span>Respinge</span></button><button class="yes" data-bleed><span>Acceptă</span></button></div>`;
+      ctx.el.innerHTML = `<header class="vh"><span class="tile">${signOf(infoOf(cat))}</span><h1>${y ? "Înseamnă același lucru?" : fixed ? "Acceptăm corectura?" : `Merge la ${place}${letter ? ` cu ${letter}` : ""}?`}</h1><strong role="timer"></strong></header><div class="fuse"><i></i></div><div class="sign"><b>${esc(what)}</b></div><div class="by">${authors.slice(0, 3).map((p) => guy(p.char, "worry")).join("")}<span>${who}${fixed ? `, scris ${esc(listNames(forms))}` : ""}</span><a href="https://www.google.com/search?q=${encodeURIComponent(y ? `${judged(x)} ${judged(y)}` : `${judged(x)} ${label}`)}" target="_blank" rel="noopener noreferrer">${ICON.search}Google</a></div>
+        <div class="urn" aria-hidden="true"></div><p class="tally" role="status"></p><div class="ring2"><button class="no" data-bleed><span>${y ? "Diferite" : "Respinge"}</span></button><button class="yes" data-bleed><span>${y ? "La fel" : "Acceptă"}</span></button></div>`;
       const sign = ctx.$(".sign b"), urn = ctx.$(".urn"), tally = ctx.$(".tally"), buttons = ctx.$$(".ring2 button");
       fitText(sign, 74, 22, () => ctx.el.clientWidth - 34);
       let over = false;
@@ -422,7 +425,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
         const won = yes > no, lostVote = yes < no;
         const scores = totals(), moved = state.results.players.filter((p) => scores[p.id] !== before[p.id])
           .sort((a, b) => authors.some((x) => x.id === b.id) - authors.some((x) => x.id === a.id));
-        const box = html(`<div class="verdict ${won ? "won" : lostVote ? "lost" : "tie"}" role="status"><h1>${won ? "ACCEPTAT" : lostVote ? "RESPINS" : "EGALITATE"}</h1><p>${esc(judged(x))}</p><div class="jury">${authors.slice(0, 4).map((p) => `<div>${guy(p.char, won ? "win" : lostVote ? "worry" : "calm")}<span>${nameOf(p)}</span></div>`).join("")}</div>
+        const box = html(`<div class="verdict ${won ? "won" : lostVote ? "lost" : "tie"}" role="status"><h1>${won ? (y ? "LA FEL" : "ACCEPTAT") : lostVote ? (y ? "DIFERITE" : "RESPINS") : "EGALITATE"}</h1><p>${esc(what)}</p><div class="jury">${authors.slice(0, 4).map((p) => `<div>${guy(p.char, won ? "win" : lostVote ? "worry" : "calm")}<span>${nameOf(p)}</span></div>`).join("")}</div>
           <div class="score"><div><b>${yes}</b><span>pentru</span></div><i></i><div><b>${no}</b><span>împotrivă</span></div></div>
           <ul>${moved.slice(0, 4).map((p) => { const d = scores[p.id] - before[p.id]; return `<li>${nameOf(p)}<b>${d > 0 ? "+" : "−"}${Math.abs(d)}</b></li>`; }).join("") || "<li>Punctajul rămâne la fel</li>"}${moved.length > 4 ? `<li>și încă ${moved.length - 4}</li>` : ""}</ul></div>`);
         ctx.el.replaceChildren(box);
@@ -599,6 +602,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
       if (now?.name === "round" && slam > 0) return void setTimeout(() => state && route(), slam);
       if (now?.name === "vote" && !now.done) return now.update();
       if (state.vote) return open("vote", `${seq}:${state.vote.n}`);
+      if (own.after) return open(own.after, seq);
       if (state.reveal) return open("reveal", seq);
       open(after, seq);
     },

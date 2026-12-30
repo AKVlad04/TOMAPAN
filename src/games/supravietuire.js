@@ -12,17 +12,18 @@ const CALM_MS = 2200, LOSS_MS = 3600, LAST_MS = 5000;
 const LETTER_FROM = [[9, 0.7], [6, 0.5], [4, 0.3]];
 const ENOUGH = 7; // atâtea răspunsuri scrise de mână, deci uzuale, trebuie să aibă o literă
 /** La categoriile din M2 dicționarul e enorm: literele sunt cele cu destule răspunsuri în lista de răspunsuri uzuale (test/m0-answers.json). */
-const COMMON = { tari: "ABCEGILMNPRST", orase: "BST", plante: "ABCLMOPRST", animale: "BCGLMPRSV", nume: "ACDEILMRSTV" };
+const COMMON = { tari: "ABCEGILMNPRST", orase: "BST", munti: "BCFGMPR", ape: "ABCDMNOPST", plante: "ABCLMOPRST", animale: "BCGLMPRSV", nume: "ACDEILMRSTV" };
 /** Unde o literă ajută: la persoane, filme sau echipe nu e clar care dintre cuvinte contează. */
 const LETTERED = ["capitale", "sporturi", "fructe", "legume", "pasari", "flori", "copaci", "marci-auto", "meserii", "haine", "instrumente", "haine-branduri", "tehnologie"];
 
 const found = new Map();
 /** Literele cu care se poate cere categoria, sau niciuna. */
-export function lettersOf(cat) {
+export const lettersOf = (cat) => (isOriginal(cat) || LETTERED.includes(cat) ? startsOf(cat) : []);
+/** Literele cu care încep destule răspunsuri uzuale. */
+export function startsOf(cat) {
   if (isOriginal(cat)) return [...(COMMON[cat] ?? "")];
-  if (!LETTERED.includes(cat)) return [];
   if (!found.has(cat)) {
-    const count = {}, written = baseOf(cat).find(([source]) => source === "scris")?.[1] ?? "";
+    const count = {}, base = baseOf(cat), written = base.find(([source]) => source === "scris")?.[1] || base.map(([, all]) => all).join("\n");
     for (const line of written.split("\n")) { const l = line.split("|")[1]?.[0]?.toUpperCase(); if (l) count[l] = (count[l] ?? 0) + 1; }
     found.set(cat, Object.keys(count).filter((l) => count[l] >= ENOUGH && /[A-Z]/.test(l)));
   }
@@ -30,7 +31,7 @@ export function lettersOf(cat) {
 }
 
 function next(room, now) {
-  const quick = eligible(room, QUICK).filter((c) => !room.settings.without.includes(c.domain)), cat = fresh(room, quick.length > 2 ? quick : eligible(room));
+  const open = eligible(room), quick = open.filter((c) => QUICK.includes(c.id)), cat = fresh(room, quick.length > 2 ? quick : open);
   const chance = room.tie ? 0 : LETTER_FROM.find(([from]) => room.round + 1 >= from)?.[1] ?? 0, letters = Math.random() < chance ? lettersOf(cat) : [];
   newRound(room, now, cat, room.round ? INTRO_MS : FIRST_MS, letters.length ? random(letters) : null);
 }
@@ -41,7 +42,7 @@ function close(room, now) {
   if (room.tie) return settle(room, now, { kind: "again", lost, out: [] }, CALM_MS);
   for (const id of alive) {
     if (done[id]) {
-      if (++run[id] % HEARTS.run === 0 && lives[id] < HEARTS.most) { lives[id]++; healed.push(id); room.game.answers.find((a) => a[0] === id && a[1] === room.round)[10] = 1; }
+      if (++run[id] % HEARTS.run === 0 && lives[id] < HEARTS.most && room.round <= HEARTS.heal) { lives[id]++; healed.push(id); room.game.answers.find((a) => a[0] === id && a[1] === room.round)[10] = 1; }
     } else { run[id] = 0; lives[id]--; blankRow(room, id); }
   }
   const dying = alive.filter((id) => !lives[id]);
@@ -62,6 +63,7 @@ export const supravietuire = knockout("supravietuire", {
   next,
   deal(room) {
     room.done = {};
+    if (room.round > HEARTS.calm) for (const id of room.alive) room.lives[id] = Math.min(room.lives[id], 1); // moartea subită: prima greșeală e ultima
     room.limit = limitOf(room.round);
     room.deadline = room.startedAt + room.limit + LATE_MS;
   },

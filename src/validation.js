@@ -135,6 +135,19 @@ export function checkFree(category, value, accepted = [], extra) {
   return entity ? { status: "corrected", ...entity, letter } : { status: "unknown", id, letter };
 }
 
+/** Mai știe dicționarul un răspuns care începe cu `letter` și nu e printre cele folosite (id-uri)? */
+export function follows(category, letter, used, extra) {
+  const first = letter.toLowerCase(), index = indexFor(category, isOriginal(category) ? letter : undefined), all = over(index, extra);
+  const free = (key) => { if (!key.startsWith(first)) return false; const entity = all.get(key); return Boolean(entity) && !used.includes(entity.id); };
+  return index.keys().some(free) || Boolean(extra?.keys.keys().some(free));
+}
+/** Cum rămâne scris un răspuns bun: așa cum l-a dat jucătorul, dacă dicționarul îl știe întocmai („Olanda”), altfel forma lui corectă. */
+export function writtenAs(category, letter, value, { name }, extra) {
+  const key = toKey(value), text = String(value).trim();
+  if (key === toKey(name) || !over(indexFor(category, isOriginal(category) ? letter : undefined), extra).has(key)) return name;
+  return text[0].toUpperCase() + text.slice(1);
+}
+
 /** Un răspuns judecat pe loc, în jocurile de eliminare. Cu literă, la categoriile din bibliotecă forma scrisă trebuie să înceapă cu ea. */
 export function checkNow(category, letter, value, extra) {
   if (!letter) return checkFree(category, value, [], extra);

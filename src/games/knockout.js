@@ -1,22 +1,21 @@
-// Partea comună a jocurilor de eliminare: cine mai e în joc, judecata pe loc, runda următoare, spectatorii și clasamentul după ordinea ieșirii.
+// Partea comună a jocurilor judecate pe loc: cine mai e în joc, răspunsurile, runda următoare, spectatorii și clasamentul după ordinea ieșirii.
+// Licitația merge pe același motor, dar nu elimină pe nimeni: se termină după numărul de runde și clasează după puncte.
 // Faze: choosing (votul categoriei) → playing → outcome (ce s-a întâmplat, cât se vede pe ecran) → ... → finished. Contractul cu camera e descris în index.js.
 import { MAX_ANSWER, MIN_PLAYERS, isRight } from "../../public/shared/rules.js";
 import { BALLOT, ELIGIBLE } from "../../public/shared/knockout.js";
 import { closeGame, newGame } from "../history.js";
 import { active, byId, online } from "../seats.js";
 import { checkNow } from "../validation.js";
-import { WORDS, extraOf, infoOf, libraryOf } from "../words.js";
-import { anyOf, ballot } from "./ballot.js";
+import { WORDS, extraOf, infoOf } from "../words.js";
+import { anyOf, ballot, countOf, openCats } from "./ballot.js";
 
 const MISSES = 12; // câte răspunsuri necunoscute ale unui jucător ținem minte, ca să le poată propune la final
 const RULES = {};
 const rulesOf = (room) => RULES[room.mode];
 
-/** Categoriile potrivite, fără cele dezactivate din panou și fără domeniile scoase de gazdă. */
-export function eligible(room, ids = ELIGIBLE) {
-  const all = libraryOf(room[WORDS]).filter((c) => ids.includes(c.id)), open = all.filter((c) => c.active && !room.settings.without?.includes(c.domain));
-  return open.length ? open : all;
-}
+const idsOf = (room) => rulesOf(room).ids ?? ELIGIBLE;
+/** Categoriile potrivite jocului, dintre cele lăsate de gazdă. */
+export const eligible = (room) => openCats(room, idsOf(room));
 const vote = ballot(BALLOT, eligible, (room, now) => launch(room, now, BALLOT.show + BALLOT.ready));
 
 /**
@@ -30,10 +29,16 @@ const vote = ballot(BALLOT, eligible, (room, now) => launch(room, now, BALLOT.sh
  *   leave(room, id, now)           a ieșit un jucător activ, deja scos din room.alive
  *   check(room, now)               s-a schimbat cine e conectat
  *   view(room), seat(room, id)     ce se vede în plus; momentele secrete nu ajung aici
+ * și, opțional:
+ *   ids                            categoriile lui, dacă nu sunt cele obișnuite
+ *   command(room, id, msg, now)    alte mesaje decât răspunsul
+ *   over(room), groups(room)       alt final decât ultimul rămas; cum se clasează cei din joc: [[id-uri]], primii întâi
+ *   cheers(room, id)               cine poate trimite reacții
+ *   mine(room, id)                 ce vede doar `id`
  */
 export function knockout(mode, rules) {
   RULES[mode] = rules;
-  return { blank: () => ({ ...blank(), ...rules.fields?.() }), start, command, expire, check, back, leave, keeps, conclude, view, seat, mine, cheers };
+  return { blank: () => ({ ...blank(), ...rules.fields?.() }), start, command, expire, check, back, leave, keeps, conclude, view, seat, mine, cheers, pool: (room) => countOf(room, idsOf(room)) };
 }
 
 const blank = () => ({
@@ -57,12 +62,24 @@ const blank = () => ({
 
 function start(room, now) {
   if (online(room).length < MIN_PLAYERS) return { error: `E nevoie de minimum ${MIN_PLAYERS} jucători conectați.` };
-  const players = active(room);
   room.game = newGame(now, room.mode);
-  Object.assign(room, { gameId: room.game.id, alive: players.map((p) => p.id), out: [], misses: {}, pool: eligible(room).map((c) => c.id), usedCategories: room.usedCategories ?? [] });
-  for (const { id, name, char, user } of players) room.game.players[id] = { score: 0, rounds: 0, name, char, user };
+  Object.assign(room, { gameId: room.game.id, out: [], misses: {}, pool: eligible(room).map((c) => c.id), usedCategories: room.usedCategories ?? [] });
+  enroll(room);
   rulesOf(room).begin?.(room);
   rulesOf(room).next(room, now);
+}
+
+/** Toți cei din cameră sunt în joc. Unde nu se elimină, se cheamă la fiecare rundă: așa intră și cine a venit pe parcurs. */
+export function enroll(room) {
+  const players = active(room);
+  for (const { id, name, char, user } of players) room.game.players[id] ??= { score: 0, rounds: 0, name, char, user };
+  room.alive = players.map((p) => p.id);
+  room.out = room.out.map((g) => g.filter((id) => !room.alive.includes(id))).filter((g) => g.length); // cine s-a întors nu mai e plecat
+}
+/** Următorul la rând după `id`, dintre `list`, în ordinea locurilor; merge și dacă `id` tocmai a plecat. */
+export function after(room, list, id) {
+  const seats = room.players.map((p) => p.id), at = seats.indexOf(id);
+  return seats.map((_, k) => seats[(at + 1 + k) % seats.length]).find((x) => list.includes(x));
 }
 
 // ---------- runda ----------
@@ -102,11 +119,11 @@ export function drop(room, ids) {
 }
 
 const text = (s) => String(s ?? "").trim().toWellFormed();
-/** Un răspuns bun intră în fișa partidei și la scor. `extra`: { bonus, fast }. */
-export function record(room, id, c, ms, { bonus = 0, fast = 0 } = {}) {
+/** Un răspuns bun intră în fișa partidei și la scor. */
+export function record(room, id, c, ms, { points = 1, bonus = 0, fast = 0 } = {}) {
   const [cat] = room.categories, i = room.game.answers.filter((a) => a[0] === id && a[1] === room.round).length;
-  room.game.answers.push([id, room.round, cat, i, text(c.value), c.id, text(c.name), c.status, 1, 1, bonus, Math.max(0, Math.round(ms)), fast]);
-  room.game.players[id].score++;
+  room.game.answers.push([id, room.round, cat, i, text(c.value), c.id, text(c.name), c.status, points, points, bonus, Math.max(0, Math.round(ms)), fast]);
+  room.game.players[id].score += points;
 }
 /** Runda pierdută fără răspuns, pentru istoric. */
 export const blankRow = (room, id) => { room.game.answers.push([id, room.round, room.categories[0], 0, "", null, null, "empty", 0, 0, 0, null, 0]); };
@@ -146,7 +163,7 @@ function suggest(room, id, i) {
 /** Podiumul: întâi cine a rămas, apoi ceilalți, de la ultimul ieșit la primul. Cine a plecat din cameră are locul pe care l-a pierdut. */
 function finish(room, now) {
   let rank = 1;
-  room.standings = [room.alive, ...[...room.out].reverse()].filter((g) => g.length).flatMap((group) => {
+  room.standings = [...(rulesOf(room).groups?.(room) ?? [room.alive]), ...[...room.out].reverse()].filter((g) => g.length).flatMap((group) => {
     const at = rank;
     rank += group.length;
     return group.map((id) => { const { name, char, score } = room.game.players[id]; return { id, name, char, score, rank: at }; });
@@ -154,7 +171,7 @@ function finish(room, now) {
   room.saves.push(closeGame(room.game, room, now));
   Object.assign(room, { phase: "finished", game: null, deadline: null, paused: false });
 }
-const over = (room) => room.alive.length <= 1;
+const over = (room) => room.alive.length <= 1 || Boolean(rulesOf(room).over?.(room));
 const conclude = (room, now) => { if (room.game && over(room)) finish(room, now); };
 
 function expire(room, now) {
@@ -190,13 +207,13 @@ function leave(room, id, now) {
 /** Cine a jucat își păstrează locul în clasament și după ce iese. */
 const keeps = (room, p) => Boolean(room.game?.players[p.id]);
 /** Reacțiile din tribună: ale celor eliminați și ale celor intrați pe parcurs. */
-const cheers = (room, id) => Boolean(room.game) && !room.alive.includes(id);
+const cheers = (room, id) => Boolean(room.game) && (!room.alive.includes(id) || Boolean(rulesOf(room).cheers?.(room, id)));
 
 function command(room, id, msg, now, ticked) {
   if (msg.t === "answer") return answer(room, id, msg, now, ticked);
   if (msg.t === "pick") return vote.pick(room, id, msg, now);
   if (msg.t === "propose") return suggest(room, id, msg.i);
-  return { quiet: !ticked };
+  return rulesOf(room).command?.(room, id, msg, now) ?? { quiet: !ticked };
 }
 
 /** Termenul se publică doar la vot: la Bomba e secretul jocului, iar în rest telefonul are startedAt și durata. */
@@ -215,4 +232,4 @@ const view = (room) => ({
   ...rulesOf(room).view(room),
 });
 const seat = (room, p) => ({ alive: room.alive.includes(p.id), ...rulesOf(room).seat(room, p.id) });
-const mine = (room, id) => ({ ...vote.mine(room, id), misses: room.phase === "finished" ? (room.misses[id] ?? []).map(({ cat, value, sent }) => ({ cat, value, sent })) : [] });
+const mine = (room, id) => ({ ...vote.mine(room, id), ...rulesOf(room).mine?.(room, id), misses: room.phase === "finished" ? (room.misses[id] ?? []).map(({ cat, value, sent }) => ({ cat, value, sent })) : [] });

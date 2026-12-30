@@ -1,6 +1,6 @@
 // Partea comună a jocurilor pe runde: strângerea răspunsurilor, prezentarea, contestațiile, voturile, „Gata”, clasamentul și podiumul.
 // Faze: (starting) → playing → (grace) → collecting → results → ... → finished. Contractul cu camera e descris în index.js.
-import { CATEGORIES, MAX_ANSWER, MAX_NOTE, MIN_PLAYERS, REASONS, canContest, countFilled, entriesOf, inDictionary, isRight, lengthOf } from "../../public/shared/rules.js";
+import { CATEGORIES, MAX_ANSWER, MAX_NOTE, MIN_PLAYERS, REASONS, canContest, countFilled, entriesOf, inDictionary, isRight, lengthOf, rootOf } from "../../public/shared/rules.js";
 import { addRound, closeGame, newGame } from "../history.js";
 import { judge, scoreCells } from "../scoring.js";
 import { active, byId, online } from "../seats.js";
@@ -33,10 +33,13 @@ const rulesOf = (room) => RULES[room.mode];
  *   view(room), mine(room, id)           ce mai văd toți; ce mai vede doar `id`
  *   pick(room, id, msg, now), check(room, now), leave(room, id)   votul de dinaintea rundei, la Maraton
  *   contests                             câte contestații poate deschide un jucător într-o rundă
+ *   pool(room)                           câte categorii are de unde alege votul
+ *   auto                                 prezentarea se încheie singură, fără „Vezi clasamentul”
+ *   seal(room)                           ce se socotește după ultimul vot al rundei, o singură dată; întoarce cât se arată (ms) înainte de a merge mai departe
  */
 export function roundGame(mode, rules) {
   RULES[mode] = rules;
-  return { blank: () => ({ ...blank(), ...rules.fields?.() }), start: startRound, command, expire, check, leave, keeps, conclude, view, seat, mine };
+  return { blank: () => ({ ...blank(), ...rules.fields?.() }), start: startRound, command, expire, check, leave, keeps, conclude, view, seat, mine, pool: rules.pool };
 }
 
 /** Ce ține doar de partida curentă. */
@@ -48,7 +51,7 @@ const blank = () => ({
   deadline: null,
   stoppedBy: null,
   accepted: {}, // categorie → id-uri necunoscute dicționarului, acceptate prin vot până la finalul partidei
-  contests: [], // contestațiile rundei, în ordine: { cat, id, by, result }; prima fără result se votează acum
+  contests: [], // contestațiile rundei, în ordine: { cat, id, by, result } și, la o unire, `into`; prima fără result se votează acum
   ballots: {}, // jucător → vot, doar pentru contestația curentă; nu se publică
   ready: [],
   answers: {}, // participanții rundei curente → răspunsuri; privat până la results
@@ -187,8 +190,9 @@ const currentContest = (room) => room.contests.find((c) => !c.result);
 /** Răspunsurile hotărâte de un vot, cu autorii lor: același răspuns, fără cele scrise exact ca în dicționar („Alba Iullia”, dar nu și „Alba Iulia”). */
 const contested = (room, { cat, id }) => entriesOf(room.results.cells, cat).filter(([, c]) => c.id === id && canContest(c));
 
-/** Participanții rundei care nu au dat răspunsul contestat. */
+/** Participanții rundei care nu au dat răspunsul contestat. La o unire votează toți: în trei jucători, altfel n-ar mai avea cine. */
 function voters(room, contest) {
+  if (contest.into) return room.results.players.filter((p) => byId(room, p.id)).map((p) => p.id);
   const authors = contested(room, contest).map(([id]) => id);
   return room.results.players.filter((p) => byId(room, p.id) && !authors.includes(p.id)).map((p) => p.id);
 }
@@ -212,6 +216,7 @@ function closeVote(room, contest) {
   if (yes === no) return; // egalitate sau niciun vot: rămâne verdictul anterior
 
   const { cat, id } = contest;
+  if (contest.into) return void (yes > no && merge(room, contest));
   const same = contested(room, contest).map(([, c]) => c);
   if (!same.length) return; // contestație deschisă înainte ca răspunsurile din dicționar să fie protejate
   for (const c of same) c.voted = yes > no;
@@ -220,6 +225,31 @@ function closeVote(room, contest) {
   else if (same[0].status === "unknown") {
     room.accepted[cat] = [...others, id];
     room.proposals.push({ category: cat, id, name: same[0].value.trim(), voted: true, game: room.game?.id, n: room.round, forms: same.map((c) => c.value.trim()) });
+  }
+  settle(room);
+}
+
+/** Telepatie: cere votul pentru două răspunsuri diferite care ar însemna același lucru. Rămâne cel din dicționar; celălalt devine numele lui. */
+function askMerge(room, by, { cat, id, into }, now) {
+  const row = entriesOf(room.results.cells, cat).map(([, c]) => c), found = [id, into].map((x) => row.find((c) => c.id === x && ["valid", "corrected", "unknown"].includes(c.status)));
+  if (!found.every(Boolean) || rootOf(found[0]) === rootOf(found[1])) return;
+  const [from, to] = inDictionary(found[0]) && !inDictionary(found[1]) ? found.reverse() : found;
+  if (room.contests.some((c) => c.into && [c.id, c.into].sort().join() === [from.id, to.id].sort().join())) return; // deja votată în runda asta
+  room.contests.push({ cat, id: from.id, into: to.id, by, result: null });
+  room.ready = [];
+  runVotes(room, now);
+}
+/** Unirea doar adaugă potriviri: niciun răspuns din dicționar nu devine greșit. Ce nu era în dicționar trece și ajunge la administrator, ca alias. */
+function merge(room, { cat, id, into }) {
+  const row = entriesOf(room.results.cells, cat).map(([, c]) => c), roots = [id, into].map((x) => rootOf(row.find((c) => c.id === x)));
+  const group = row.filter((c) => c.id != null && roots.includes(rootOf(c))), entity = group.find((c) => c.status !== "unknown" && !c.agreed);
+  for (const c of group) {
+    c.same = roots[1];
+    if (c.status === "unknown" && !c.voted) c.voted = true;
+  }
+  for (const key of new Set(group.filter((c) => c.status === "unknown").map((c) => c.id))) {
+    const forms = group.filter((c) => c.id === key).map((c) => c.value.trim());
+    room.proposals.push({ category: cat, id: key, name: forms[0], voted: true, game: room.game?.id, n: room.round, forms, alias: entity && { id: entity.id, name: entity.name } });
   }
   settle(room);
 }
@@ -242,8 +272,15 @@ function archive(room) {
 function advance(room, now) {
   if (room.reveal) return { error: "Întâi se prezintă toate categoriile." };
   if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };
+  if (room.deadline) return { error: "O clipă, se adună punctele." };
+  const show = rulesOf(room).seal?.(room);
+  if (show) { settle(room); room.deadline = now + show; return; }
   if (!isLastRound(room)) return startRound(room, now);
   finish(room, now);
+}
+/** Prezentarea care se încheie singură nu mai așteaptă gazda. */
+function endReveal(room, now) {
+  if (room.reveal && rulesOf(room).auto && isPresented(room, room.categories[room.reveal.i], now)) room.reveal = null;
 }
 
 const isLastRound = (room) => room.settings.rounds > 0 && room.round >= room.settings.rounds;
@@ -251,10 +288,12 @@ const isLastRound = (room) => room.settings.rounds > 0 && room.round >= room.set
 /** Punctajul e definitiv: partida intră o singură dată la salvat. */
 function finish(room, now) {
   if (room.game) {
+    if (rulesOf(room).seal?.(room)) settle(room);
     archive(room);
     room.saves.push(closeGame(room.game, room, now));
     room.game = null;
   }
+  room.deadline = null;
   room.phase = "finished";
 }
 
@@ -284,8 +323,9 @@ function check(room, now) {
 /** Termenul fazei curente a trecut. */
 function expire(room, now) {
   if (room.phase === "collecting") finishRound(room, now);
-  else if (room.phase === "results") runVotes(room, now);
-  else rulesOf(room).expire(room, now);
+  else if (room.phase !== "results") rulesOf(room).expire(room, now);
+  else if (currentContest(room)) runVotes(room, now);
+  else { room.deadline = null; advance(room, now); } // s-au văzut și seriile
 }
 
 function leave(room, id) {
@@ -302,7 +342,8 @@ function command(room, id, msg, now, ticked) {
   if (msg.t === "pick") return rulesOf(room).pick?.(room, id, msg, now);
 
   if (["ready", "contest", "vote"].includes(msg.t)) {
-    if (room.phase !== "results") return;
+    if (room.phase !== "results" || (room.deadline && !currentContest(room))) return;
+    endReveal(room, now);
     const current = currentContest(room);
     if (msg.t === "ready") {
       if (room.reveal) return;
@@ -314,11 +355,13 @@ function command(room, id, msg, now, ticked) {
       if (!inResults(room, id)) return { error: "Doar participanții rundei pot contesta." };
       if (!room.categories.includes(cat) || typeof answer !== "string") return;
       if (!isPresented(room, cat, now)) return { error: "Poți contesta după ce apar toate răspunsurile." };
+      const mine = room.contests.filter((c) => c.by === id).length;
+      if (msg.into !== undefined) return rulesOf(room).seal && mine < most ? askMerge(room, id, msg, now) : { error: `Poți pune la vot cel mult ${most} răspunsuri pe rundă.` };
       const cells = entriesOf(room.results.cells, cat).map(([, c]) => c).filter((c) => c.id === answer);
       if (!cells.length) return;
       if (!cells.some(canContest)) return { error: cells.some(inDictionary) ? "Răspunsul e confirmat de dicționar și nu poate fi contestat." : "Acest răspuns nu poate fi contestat." };
-      if (room.contests.some((c) => c.cat === cat && c.id === answer)) return; // deja contestat în această rundă
-      if (room.contests.filter((c) => c.by === id).length >= most) return { error: `Poți pune la vot cel mult ${most} răspunsuri pe rundă.` };
+      if (room.contests.some((c) => c.cat === cat && c.id === answer && !c.into)) return; // deja contestat în această rundă
+      if (mine >= most) return { error: `Poți pune la vot cel mult ${most} răspunsuri pe rundă.` };
       room.contests.push({ cat, id: answer, by: id, result: null });
       room.ready = []; // punctajul se poate schimba: fiecare confirmă din nou după vot
       runVotes(room, now);
@@ -332,6 +375,7 @@ function command(room, id, msg, now, ticked) {
 
   if (room.host !== id) return { error: "Doar gazda poate face asta." };
   if (room.phase !== "results") return;
+  endReveal(room, now);
   if (msg.t === "start") return advance(room, now);
   if (msg.t === "next" && room.reveal?.i === msg.i) {
     if (currentContest(room)) return { error: "Se așteaptă încheierea contestațiilor." };

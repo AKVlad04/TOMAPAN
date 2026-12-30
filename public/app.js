@@ -16,9 +16,12 @@ import * as maraton from "./games/maraton.js";
 import * as bomba from "./games/bomba.js";
 import * as supravietuire from "./games/supravietuire.js";
 import * as ultimul from "./games/ultimul.js";
+import * as telepatie from "./games/telepatie.js";
+import * as lant from "./games/lant.js";
+import * as licitatie from "./games/licitatie.js";
 
 /** Interfața fiecărui joc jucabil: `create(kit)` face ecranele partidei, `OPTIONS` și `summary` descriu regulile alese de gazdă. */
-const UI = { classic, fulger, unic, maraton, bomba, supravietuire, ultimul };
+const UI = { classic, fulger, unic, maraton, bomba, supravietuire, ultimul, telepatie, lant, licitatie };
 
 let net = null;
 let me = null;
@@ -198,7 +201,7 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 5, token, name: myself().name, look: user ? { char: user.char } : look },
+    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 6, token, name: myself().name, look: user ? { char: user.char } : look },
     onMessage,
     onOnline: (ok) => {
       lost = !ok && Boolean(state);
@@ -790,7 +793,7 @@ const own = {
       ctx.$(".nota").textContent = !g ? "Atinge un personaj ca să reacționezi." : UI[mode].summary(state.settings);
       const near = social.callable().length, call = ctx.$(".call");
       if (call) call.textContent = near ? `Cheamă prieteni: ${near}` : "Cheamă prieteni";
-      const why = !mine ? "Pornește gazda" : !g ? "Alege un joc ca să începi" : onlineCount() < min ? (n < min ? `${g.name} se joacă de la ${min} jucători` : "Așteptăm să revină ceilalți") : n > max ? `${g.name} se joacă în cel mult ${max}` : "";
+      const why = !mine ? "Pornește gazda" : !g ? "Alege un joc ca să începi" : onlineCount() < min ? (n < min ? `${g.name} se joacă de la ${min} jucători` : "Așteptăm să revină ceilalți") : n > max ? `${g.name} se joacă în cel mult ${max}` : state.pool === 0 ? "Nicio categorie: adaugă domenii din Reguli" : "";
       go.disabled = Boolean(why);
       if (goDrawn !== why) go.innerHTML = why ? esc(why) : label("Start", "next");
       goDrawn = why;

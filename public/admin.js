@@ -95,7 +95,7 @@ export async function panel(ctx, { api, ask, note }) {
   function proposalSheet(p) {
     sheet(p.name, `<p class="ad-sub">${esc(catName(p.cat))}, ${p.voted ? "acceptat prin vot" : "trecut necontestat"}. Scris ${many(p.seen, "o dată", "ori")}, în ${many(p.games, "o partidă", "partide")}.</p>
       <p class="ad-forme">Forme: ${p.forms.map((f) => `<b>${esc(f)}</b>`).join(" ")}</p>
-      ${p.status === "nou" ? `${field("Denumirea corectă", `<input name="name" maxlength="40" value="${esc(p.name)}" autocomplete="off">`)}<div class="ad-rb">${button("ok", "Aprobă", "l")}${button("no", "Respinge")}${google(p.name, p.cat)}</div>
+      ${p.status === "nou" ? `${p.alias_of ? `<p class="ad-sub">Jucătorii l-au unit prin vot cu <b>${esc(p.alias_name)}</b>.</p><div class="ad-rb"><button type="button" class="l" data-do="into" data-id="${esc(p.alias_of)}">Alias pentru ${esc(p.alias_name)}</button></div>` : ""}${field("Denumirea corectă", `<input name="name" maxlength="40" value="${esc(p.name)}" autocomplete="off">`)}<div class="ad-rb">${button("ok", "Aprobă", "l")}${button("no", "Respinge")}${google(p.name, p.cat)}</div>
       <h3>Sau e alt nume pentru</h3>${field("Caută în dicționar", '<input type="search" name="into" autocomplete="off" autocapitalize="none">')}<ul class="ad-gasite"></ul>` : `<div class="ad-rb">${google(p.name, p.cat)}</div>`}`, (box) => {
       const item = { cat: p.cat, key: p.key }, found = $(".ad-gasite", box), into = $("[name=into]", box);
       wireAll(box, {

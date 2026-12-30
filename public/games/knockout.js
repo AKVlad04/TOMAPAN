@@ -1,4 +1,4 @@
-// Jocurile de eliminare, pe telefon: arena cu categoria sus și câmpul jos, spectatorii, podiumul 3D. Scena fiecărui joc e în modulul lui.
+// Jocurile judecate pe loc, pe telefon: arena cu categoria sus și câmpul jos, spectatorii, podiumul 3D. Scena fiecărui joc e în modulul lui.
 import { DOMAINS } from "../shared/categories.js";
 import { BALLOT, FIELDS } from "../shared/knockout.js";
 import { MAX_ANSWER, REACTIONS } from "../shared/rules.js";
@@ -11,8 +11,9 @@ import { $, calm, clamp, esc, fitText, html, replay, screen, shake } from "../ui
 import { COLOR, ballotUI } from "./ballot.js";
 import { catOf } from "./rounds.js";
 
-/** Domeniile, aceeași regulă la toate trei. */
-export const WITHOUT = { name: "Domenii", text: (v) => DOMAINS[v], say: (v) => (v?.length ? many(FIELDS.length - v.length, "un domeniu", "domenii") : "toate domeniile") };
+/** Domeniile, aceeași regulă la toate; `all`: câte are jocul. */
+export const withoutOf = (all) => ({ name: "Domenii", text: (v) => DOMAINS[v], say: (v) => (v?.length ? many(all.length - v.length, "un domeniu", "domenii") : "toate domeniile") });
+export const WITHOUT = withoutOf(FIELDS);
 export const heart = (cls = "") => `<img class="${cls}" src="/img/obj/inima.webp" alt="">`;
 
 /**
@@ -22,6 +23,9 @@ export const heart = (cls = "") => `<img class="${cls}" src="/img/obj/inima.webp
  *   everyone                   tribuna îi arată pe toți, nu doar pe cei care privesc; tag(p): ce scrie sub fiecare
  *   turn(state, me)            { mine, hint }: poate răspunde acum? ce scrie în câmp?
  *   strip(state, me)           rândul de deasupra câmpului
+ *   hands(state, me)           opțional: „scrie”, „reactii” sau „panou”, adică butoanele lui, date de panel(state, me, t)
+ *   watches(state, p)          opțional: jucătorii din joc care acum doar privesc, din tribună
+ *   fast                       câmpul se golește la trimitere, fără să aștepte verdictul
  *   score(n)                   ce înseamnă scorul, pe podium
  */
 export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serverNow, self, isHost, nameOf, user, social, post }, game) {
@@ -49,18 +53,11 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
       <div class="tribuna"></div><div class="rand3"></div><div class="maini"></div><p class="sr" role="status"></p>`;
     const board = ctx.$(".tema"), title = ctx.$("h1"), letter = ctx.$(".litera"), timer = ctx.$("[role=timer]"), start = ctx.$(".start"), art = ctx.$(".tema>img"), field = ctx.$(".arena"), stand = ctx.$(".tribuna"), strip = ctx.$(".rand3"), fuse = ctx.$(".fitil"), bar = ctx.$(".fitil i"), hands = ctx.$(".maini"), why = ctx.$(".motiv"), cry = ctx.$(".strigat"), said = ctx.$("[role=status]");
     const dust = particles(ctx.$("canvas"));
-    let round = null, playing = null, shown = null, input = null, pending = null, size = "", hush = 0, last = state;
+    let round = null, playing = null, shown = null, input = null, pending = null, size = "", last = state;
 
     const stage = {
       ...t, get state() { return state; }, get me() { return me; }, ctx, el: field, field: ctx.$(".actori"), dust,
-      /** Titlul mare peste scenă; `sub`: a doua linie. */
-      shout(text, sub = "", ms = 2200, cls = "") {
-        clearTimeout(hush);
-        cry.innerHTML = `<div class="${cls}"><b class="gros">${esc(text)}</b>${sub ? `<span class="tt">${esc(sub)}</span>` : ""}</div>`;
-        fitText($("b", cry), Math.min(76, field.clientHeight * 0.27), 26, () => field.clientWidth - 48);
-        said.textContent = `${text}. ${sub}`;
-        hush = ctx.after(ms, () => { cry.innerHTML = ""; });
-      },
+      shout: crier(ctx, cry, field, said),
       /** Răspunsul acceptat, deasupra cuiva din scenă. */
       ticket(at, word, ms = 1700) {
         const b = html(`<b class="bilet3">${esc(word)}</b>`);
@@ -71,15 +68,14 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
     const scene = game.scene(stage);
 
     const drawHands = () => {
-      const plays = state.alive.includes(me);
-      if (playing === plays) return;
-      playing = plays;
-      input = null;
+      const kind = game.hands?.(state, me) ?? (state.alive.includes(me) ? "scrie" : "reactii"), panel = kind === "panou" ? game.panel(state, me, t) : "";
+      if (playing === kind + panel) return;
+      playing = kind + panel;
       hands.classList.remove("tau");
-      hands.innerHTML = plays
+      hands.innerHTML = panel || (kind === "scrie"
         ? `<form class="scrie" autocomplete="off"><input maxlength="${MAX_ANSWER}" aria-label="Răspunsul tău" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="send" /><button aria-label="Trimite">${ICON.next}</button></form>`
-        : `<div class="galerie" role="group" aria-label="Reacții">${REACTIONS.map((name, r) => `<button type="button" data-r="${r}" aria-label="${name}">${pose(self().char, r)}</button>`).join("")}</div>`;
-      input = $("input", hands);
+        : `<div class="galerie" role="group" aria-label="Reacții">${REACTIONS.map((name, r) => `<button type="button" data-r="${r}" aria-label="${name}">${pose(self().char, r)}</button>`).join("")}</div>`);
+      input = kind === "scrie" ? $("input", hands) : null;
       if (input) ctx.after(60, focus);
     };
     const focus = () => input?.focus({ preventScroll: true });
@@ -87,11 +83,13 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
     ctx.on("pointerdown", ".scrie button", (_, e) => e.preventDefault()); // altfel atingerea butonului ar închide tastatura
     ctx.on("submit", "form", (_, e) => {
       e.preventDefault();
+      if (!input) return;
       const value = input.value.trim(), now = Date.now();
       if (!value || state.phase !== "playing" || serverNow() < state.startedAt || !game.turn(state, me).mine) return;
-      if (pending && now - pending < 1200) return; // același răspuns nu pleacă de două ori cât se așteaptă verdictul
+      if (!game.fast && pending && now - pending < 1200) return; // același răspuns nu pleacă de două ori cât se așteaptă verdictul
       pending = now;
       send("answer", { value });
+      if (game.fast) input.value = "";
       focus();
     });
     let resting = 0;
@@ -121,6 +119,7 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
       why.t = ctx.after(2400, () => { why.hidden = true; });
       shake(hands);
       scene.slip?.(me);
+      if (game.fast && !input.value) input.value = msg.value; // de corectat, dacă n-a început altul
       if (input.value.trim() === msg.value) input.select();
     };
     /** Reacțiile celor din tribună se joacă la locul lor, nu peste scenă. */
@@ -129,7 +128,7 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
     let standKey = "";
     const drawStand = () => {
       const leaving = state.phase === "outcome" ? state.event?.out ?? [] : []; // cât încă se vede pe scenă, nu e și în tribună
-      const people = state.players.filter((p) => ((game.everyone && state.players.length > 2) || (!p.alive && !leaving.includes(p.id)))), key = JSON.stringify(people.map((p) => [p.id, p.char, p.name, p.alive, p.online, p.lives]));
+      const people = state.players.filter((p) => (game.everyone && state.players.length > 2) || game.watches?.(state, p) || (!p.alive && !leaving.includes(p.id))), key = JSON.stringify(people.map((p) => [p.id, p.char, p.name, p.alive, p.online, p.lives, p.score]));
       if (key === standKey) return;
       standKey = key;
       const busy = new Map(ctx.$$(".tribuna [data-s]").map((d) => [d.dataset.s, $(".g", d)]).filter(([, g]) => g.busy));
@@ -153,8 +152,6 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
       title.textContent = cat.label;
       timer.textContent = state.limit && state.phase === "playing" ? state.limit / 1000 : ""; // titlul se măsoară cu cronometrul lângă el
       fitText(title, 34, 18, () => title.clientWidth);
-      letter.hidden = !state.letter;
-      letter.textContent = state.letter ?? "";
       art.src = `/img/obj/${cat.art}.webp`;
       why.hidden = true;
       if (input) { input.value = ""; focus(); }
@@ -169,6 +166,8 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
       ctx.el.classList.toggle("finala", Boolean(state.final));
       fuse.hidden = !state.limit;
       drawHands();
+      letter.hidden = !state.letter;
+      letter.textContent = state.letter ?? "";
       if (round !== state.seq) drawRound();
       drawStand();
       const row = game.strip?.(state, me, t) ?? "";
@@ -186,7 +185,11 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
     ctx.raf((dt) => {
       const now = serverNow(), live = state.phase === "playing", soon = live && now < state.startedAt, total = state.limit ?? 0;
       const left = !total || !live ? null : soon ? total : Math.max(0, total - (now - state.startedAt)), whole = left == null ? "" : String(Math.ceil(left / 1000));
-      if (timer.textContent !== whole) timer.textContent = whole;
+      if (timer.textContent !== whole) {
+        const wider = whole.length > timer.textContent.length;
+        timer.textContent = whole;
+        if (wider) fitText(title, 34, 18, () => title.clientWidth);
+      }
       const last = left != null && !soon && left <= Math.min(4000, total * 0.5);
       ctx.el.classList.toggle("grabit", last);
       if (last && whole !== shown) { shown = whole; replay(timer, "bum"); }
@@ -204,14 +207,35 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
     return update;
   }
 
-  // ---------- podiumul ----------
+  return {
+    screens: { choose: vote.choose, arena, podium: podiumUI({ send, isHost, changeGame, user, social }, t, game.score) },
+    route(open) {
+      if (state.phase === "finished") return open("podium", state.seq);
+      if (vote.choosing()) return open("choose", state.seq);
+      open("arena", state.match);
+    },
+    welcome() {},
+    update(next, before, id) {
+      state = next;
+      me = id;
+      if (drawnFor !== state.match) { drawnFor = state.match; names.clear(); }
+      for (const p of state.players) { names.set(p.id, p); stock(p.char); }
+    },
+    message(msg) { if (["judged", "slip"].includes(msg.t)) screen()?.el.told?.(msg); },
+    save() {},
+    reset() { state = me = drawnFor = null; names.clear(); },
+  };
+}
 
-  function podium(ctx) {
-    const rank = state.standings, [first] = rank, three = rank.slice(0, 3), kind = rank.length === 2 ? "podium-doi" : three[2].rank === 2 ? "podium-egal" : "podium", accounts = new Map();
+/** Podiumul 3D, pentru toate jocurile cu arenă. `score(n)`: ce înseamnă scorul. */
+export function podiumUI({ send, isHost, changeGame, user, social }, t, score) {
+  return (ctx) => {
+    const { state, me } = t, rank = state.standings, [first] = rank, winners = rank.filter((p) => p.rank === 1), tie = winners.length > 1, three = rank.slice(0, 3), kind = rank.length < 3 ? "podium-doi" : three[2].rank === 2 ? "podium-egal" : "podium", accounts = new Map();
+    const who = winners.map((p) => (p.id === me ? "Tu" : p.name)).sort((a, b) => (b === "Tu") - (a === "Tu"));
     ctx.el.classList.add("ecran", "final3");
-    ctx.el.innerHTML = `<div class="plansa scena3" style="${on("#7a4dff")}"><header class="bord">${EXIT}<div class="titlu3"><h1 class="gros">${first.id === me ? "Ai câștigat" : esc(first.name)}</h1>${first.id === me ? "" : '<p class="tt">câștigă partida</p>'}</div></header><canvas aria-hidden="true"></canvas>
-      <div class="podium3 ${kind}"><img src="/img/obj/${kind}.webp" alt="">${three.map((p, i) => `<div class="om3 k${i}" style="--i:${i}">${guy3d(p.char, i ? "happy" : "waveA", { size: i ? "mid" : "big", crown: !i })}</div>`).join("")}</div></div>
-      <div class="curge"><ol class="ordine">${rank.map((p) => `<li data-p="${p.id}" style="--c:${TINT[p.char]}" class="${p.id === me ? "eu" : ""}"><b class="tt">${p.rank}</b>${guy3d(p.char, p.rank === 1 ? "win" : "happy")}<span><em>${p.id === me ? "Tu" : esc(p.name)}</em><small>${game.score(p.score)}</small></span><div class="fa"></div></li>`).join("")}</ol><div class="rest3"></div></div>
+    ctx.el.innerHTML = `<div class="plansa scena3" style="${on("#7a4dff")}"><header class="bord">${EXIT}<div class="titlu3"><h1 class="gros">${tie ? "Egalitate" : first.id === me ? "Ai câștigat" : esc(first.name)}</h1>${tie ? `<p class="tt">${esc(`${who.slice(0, -1).join(", ")} și ${who.at(-1)}`)}</p>` : first.id === me ? "" : '<p class="tt">câștigă partida</p>'}</div></header><canvas aria-hidden="true"></canvas>
+      <div class="podium3 ${kind}"><img src="/img/obj/${kind}.webp" alt="">${three.map((p, i) => `<div class="om3 k${i}" style="--i:${i}">${guy3d(p.char, i ? "happy" : "waveA", { size: i ? "mid" : "big", crown: p.rank === 1 })}</div>`).join("")}</div></div>
+      <div class="curge"><ol class="ordine">${rank.map((p) => `<li data-p="${p.id}" style="--c:${TINT[p.char]}" class="${p.id === me ? "eu" : ""}"><b class="tt">${p.rank}</b>${guy3d(p.char, p.rank === 1 ? "win" : "happy")}<span><em>${p.id === me ? "Tu" : esc(p.name)}</em><small>${score(p.score)}</small></span><div class="fa"></div></li>`).join("")}</ol><div class="rest3"></div></div>
       <div class="bara"><button class="again"></button><button class="alb altul" hidden><span>Alt joc</span></button></div>`;
     const title = ctx.$("h1"), dust = particles(ctx.$("canvas")), box = ctx.$(".scena3"), pod = ctx.$(".podium3"), rest = ctx.$(".rest3"), [won, ...others] = ctx.$$(".podium3 .g");
     fitText(title, Math.min(58, box.clientHeight * 0.16), 26, () => box.clientWidth - 90);
@@ -246,6 +270,7 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
       b.disabled = false;
     });
     const update = () => {
+      const { state } = t;
       ctx.$(".again").disabled = !isHost();
       ctx.$(".again").innerHTML = isHost() ? "<span>Revanșă</span>" : "Revanșa o pornește gazda";
       ctx.$(".altul").hidden = !isHost();
@@ -254,30 +279,22 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
         const id = accounts.get(li.dataset.p), box = $(".fa", li), str = !user() || !id || id === user().id ? "" : `${social.relationTo(id) === null ? '<button class="cip l" data-om="add">Adaugă</button>' : ""}<button class="cip" data-om="open">Profil</button>`;
         if (box.drawn !== str) box.innerHTML = box.drawn = str;
       });
-      const misses = state.misses ?? [], str = misses.length ? `<h2 class="tt">Lipsesc din dicționar?</h2><p>Propune-le și le verificăm pentru partidele viitoare.</p><ul>${misses.map((m, i) => `<li><span><b>${esc(m.value)}</b><small>${esc(infoOf(m.cat).label)}</small></span><button type="button" class="cip" data-i="${i}"${m.sent ? " disabled" : ""}>${m.sent ? "Propus" : "Propune"}</button></li>`).join("")}</ul>` : "";
+      const misses = state.misses ?? [], str = misses.length ? `<h2 class="tt">Lipsesc din dicționar?</h2><p>Propune-le și le verificăm pentru partidele viitoare.</p><ul>${misses.map((m, i) => `<li><span><b>${esc(m.value)}</b><small>${esc(t.infoOf(m.cat).label)}</small></span><button type="button" class="cip" data-i="${i}"${m.sent ? " disabled" : ""}>${m.sent ? "Propus" : "Propune"}</button></li>`).join("")}</ul>` : "";
       if (rest.drawn !== str) rest.innerHTML = rest.drawn = str;
     };
     update();
     return update;
-  }
-
-  return {
-    screens: { choose: vote.choose, arena, podium },
-    route(open) {
-      if (state.phase === "finished") return open("podium", state.seq);
-      if (vote.choosing()) return open("choose", state.seq);
-      open("arena", state.match);
-    },
-    welcome() {},
-    update(next, before, id) {
-      state = next;
-      me = id;
-      if (drawnFor !== state.match) { drawnFor = state.match; names.clear(); }
-      for (const p of state.players) { names.set(p.id, p); stock(p.char); }
-    },
-    message(msg) { if (["judged", "slip"].includes(msg.t)) screen()?.el.told?.(msg); },
-    save() {},
-    reset() { state = me = drawnFor = null; names.clear(); },
+  };
+}
+/** Titlul mare peste scenă; `sub`: a doua linie. */
+export function crier(ctx, cry, field, said) {
+  let hush = 0;
+  return (text, sub = "", ms = 2200, cls = "") => {
+    clearTimeout(hush);
+    cry.innerHTML = `<div class="${cls}"><b class="gros">${esc(text)}</b>${sub ? `<span class="tt">${esc(sub)}</span>` : ""}</div>`;
+    fitText($("b", cry), Math.min(76, field.clientHeight * 0.27), 22, () => field.clientWidth - 48);
+    said.textContent = `${text}. ${sub}`;
+    hush = ctx.after(ms, () => { cry.innerHTML = ""; });
   };
 }
 

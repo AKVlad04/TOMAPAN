@@ -83,6 +83,24 @@ export function wavesOf(results) {
   return { waves, ms: at + 1600 };
 }
 
+/** Telepatie: cât se scrie (ms), punctele pentru fiecare potrivire, din câte în câte runde la rând vine bonusul perechii și cât e. */
+export const MIND = { ms: 7000, points: 10, every: 3, bonus: 5 };
+/** Ce răspuns e, după dicționar și după ce au unit jucătorii prin vot. */
+export const rootOf = (c) => c.same ?? c.id;
+/** Cine s-a potrivit cu cine: [[id-uri]], grupurile mari întâi. */
+export function groupsOf(row) {
+  const all = new Map();
+  for (const [id, c] of Object.entries(row)) if (isRight(c)) all.set(rootOf(c), [...(all.get(rootOf(c)) ?? []), id]);
+  return [...all.values()].filter((g) => g.length > 1).sort((a, b) => b.length - a.length);
+}
+/** Prezentarea la Telepatie: fiecare răspuns pe rând, apoi fiecare grup se strânge, apoi momentul în care s-au potrivit toți. Timpii în ms. */
+export function mindPlan({ cells, order }, cat) {
+  const said = order[cat].filter((id) => cells[cat][id].status !== "empty"), step = said.length > 6 ? 650 : 850, groups = groupsOf(cells[cat]);
+  const pull = 1000 + said.length * step + 500, perfect = groups[0]?.length === order[cat].length;
+  const end = pull + groups.length * 1500;
+  return { say: said.map((id, i) => ({ id, at: 1000 + i * step })), groups: groups.map((ids, i) => ({ ids, at: pull + i * 1500 })), perfect: perfect ? end : null, ms: end + (perfect ? 3400 : 500) };
+}
+
 export const countFilled = (answers) => Object.values(answers || {}).filter((v) => v.trim()).length;
 
 /** Câte categorii trebuie completate pentru STOP și peste cât timp (ms) scade pragul. */

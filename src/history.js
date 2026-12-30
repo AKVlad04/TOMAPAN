@@ -11,7 +11,7 @@ export const newGame = (now, mode) => ({ id: crypto.randomUUID(), mode, startedA
 export function addRound(game, room) {
   const n = room.round, { letter, letters, players, cells, order } = room.results;
   const base = structuredClone(cells); // ce punctaj ar fi fost fără voturi
-  for (const cat in base) for (const [, c] of entriesOf(base, cat)) delete c.voted;
+  for (const cat in base) for (const [, c] of entriesOf(base, cat)) { delete c.voted; delete c.same; }
   scoreCells(base, game.mode);
 
   for (const { id, name, char, total } of players) {
@@ -29,8 +29,8 @@ export function addRound(game, room) {
       game.answers.push([id, n, cat, i, text(c.value), c.id, c.name && text(c.name), c.provisional ? "provisional" : c.status, c.points, before[k][1].points, c.bonus ?? 0, c.ms, Number(fast)]);
     });
   }
-  room.contests.forEach(({ cat, id, by, result: { yes, no } }, i) => {
-    const wasRight = entriesOf(base, cat).some(([, c]) => c.id === id && isRight(c));
+  room.contests.forEach(({ cat, id, into, by, result: { yes, no } }, i) => {
+    const wasRight = !into && entriesOf(base, cat).some(([, c]) => c.id === id && isRight(c));
     const verdict = yes === no ? "tie" : yes > no ? "accepted" : "rejected";
     const outcome = yes === no ? "tie" : (yes > no) === wasRight ? "lost" : "won"; // a câștigat dacă verdictul s-a schimbat
     game.contests.push([n, i, cat, id, verdict, by, outcome]);

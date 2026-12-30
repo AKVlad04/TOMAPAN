@@ -113,7 +113,10 @@ function scene(stage) {
         hold(s, p.safe ? UP : HAND);
       }
       layout();
-      if (before?.seq !== state.seq) panic = null;
+      if (before?.seq !== state.seq) {
+        panic = null;
+        if (playing && state.round === HEARTS.calm + 1) stage.shout("Moarte subită", "Un singur balon: prima greșeală te scoate din joc", 3000);
+      }
       if (fresh) { seen = state.event.at; end(state.event); }
     },
     frame(now) {
@@ -136,6 +139,7 @@ export const create = (kit) => knockoutUI(kit, {
   strip(state, me) {
     const p = state.players.find((x) => x.id === me);
     if (!p?.alive || state.tie) return "";
+    if (state.round > HEARTS.heal) return `<div class="serie plina"><b>${state.round > HEARTS.calm ? "Moarte subită" : "De acum nu mai vin baloane noi"}</b></div>`;
     const full = p.lives >= HEARTS.most;
     return `<div class="serie${full ? " plina" : ""}"><span>${"<i></i>".repeat(p.run).replaceAll("<i>", '<i class="plin">')}${"<i></i>".repeat(HEARTS.run - p.run)}${heart()}</span><b>${full ? (p.run ? `${p.run} la rând` : "Ai toate baloanele") : NEXT[p.run]}</b></div>`;
   },
