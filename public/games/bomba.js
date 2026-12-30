@@ -1,4 +1,4 @@
-// Bomba: pe scenă stau cine o ține și cine tocmai a scăpat de ea. Fitilul se vede doar în trei trepte, cât știe și telefonul.
+// Bomba: pe scenă stau cine o ține și cine tocmai a scăpat de ea; cât e la mine, tot ecranul e al meu (clasa „mea”). Fitilul se vede doar în trei trepte, cât știe și telefonul.
 import { BOMB } from "../shared/knockout.js";
 import { TINT } from "../art.js";
 import { face, guy3d, hop } from "../guy3d.js";
@@ -15,22 +15,75 @@ export const summary = summaryOf(OPTIONS);
 
 const TIP = [[84.7, 24.6], [72.6, 18.6], [63, 21.8], [56.9, 30.7]]; // capătul fitilului în fiecare imagine, din randări (design/m9)
 const HOLD = ["tine", "tineGrija", "tinePanica", "tinePanica"], WATCH = ["happy", "calm", "worry", "worry"];
+const SLIDE = { duration: 340, easing: "cubic-bezier(.2,.9,.3,1)" }; // ca trecerea lui .actor din knockout.css
 const STILL = 1200; // un eveniment mai vechi de atât (după refresh) se arată direct la final
 
 function scene(stage) {
   const { ctx, field, dust } = stage;
   field.innerHTML = `<div class="tinta" hidden></div><img class="boom" src="/img/obj/explozie.webp" alt="" hidden><div class="bomba" hidden><span class="umfla">${TIP.map((_, i) => `<img src="/img/obj/bomba-${i}.webp" alt="" class="b${i}">`).join("")}<img class="foc3" src="/img/obj/scanteie.webp" alt=""></span></div>`;
+  stage.el.insertAdjacentHTML("afterbegin", '<h2 class="gros cat3"></h2>');
+  ctx.$(".bord").insertAdjacentHTML("beforeend", '<b class="tt joc3">Bomba</b><span class="vieti3"></span>');
+  const cat = ctx.$(".cat3"), lives = ctx.$(".vieti3"), input = () => ctx.$(".scrie input");
   const bomb = ctx.$(".bomba"), boom = ctx.$(".boom"), fire = ctx.$(".foc3"), spots = [null, null];
-  let W = 0, H = 0, w = 0, bw = 0, ground = 0, passes = -1, round = null, seen = null, level = -1, flight = null, spark = 0, told = 0;
+  let W = 0, H = 0, w = 0, bw = 0, ground = 0, passes = -1, round = null, seen = null, level = -1, flight = null, spark = 0, told = 0, solo = false, catKey = "";
 
   const level3 = ({ heat, last }) => (last ? 3 : heat);
   /** Cine stă pe locul `i`; cu mai puțin de doi pe scenă, singurul stă la mijloc. */
   const alone = () => spots.filter(Boolean).length < 2;
-  const xOf = (i) => (alone() ? W / 2 : W * (i ? 0.74 : 0.26));
+  const xOf = (i) => (alone() || (solo && spots[i]?.id === stage.me) ? W / 2 : W * (i ? 0.74 : 0.26));
   const handsOf = (i) => ({ x: xOf(i), y: ground - w * 0.783 });
   const place = (s, i) => { s.el.style.transform = `translate(${xOf(i) - w / 2}px, ${ground - w * 0.833}px)`; };
   const settle = () => { spots.forEach((s, i) => s && place(s, i)); if (!flight) rest(); };
   const rest = () => { const i = spots.findIndex((s) => s?.id === stage.state.holder); if (i >= 0) { const { x, y } = handsOf(i); bomb.style.transform = `translate(${x}px, ${y}px)`; } };
+
+  /** Categoria mare: cel mai mare corp cu care încape în lățime și în `room`. */
+  const fitCat = (room) => {
+    const text = stage.infoOf(stage.state.categories[0]).label, key = `${text} ${W} ${room}`;
+    if (key === catKey) return;
+    catKey = key;
+    cat.textContent = text;
+    let px = 66;
+    do cat.style.fontSize = `${px}px`; while ((px -= 2) >= 18 && (cat.scrollWidth > cat.clientWidth || cat.offsetHeight > room));
+  };
+  const fit = (width, height) => {
+    const was = w, wasB = bw;
+    W = width;
+    H = height;
+    if (solo) {
+      fitCat(clamp(H * 0.28, 40, 150));
+      // Ce rămâne sub categorie e al personajului; el și bomba se micșorează primii.
+      const room = Math.max(0, H - cat.offsetTop - cat.offsetHeight - W * 0.03);
+      w = Math.min(W * 0.8, room / 1.4);
+      bw = Math.min(w * 1.02, Math.max(w * 0.62, (room - w * 0.8) / 1.12));
+      ground = H + w * 0.01 - Math.max(0, room - w * 0.76 - bw * 1.1) / 2;
+    } else {
+      w = Math.min(W * 0.54, (H - 24) / 1.5, 260);
+      // Unde e loc, bomba crește până iese mai mare decât cel care o ține.
+      bw = Math.min(w * 1.02, Math.max(w * 0.72, (H - 60 - w * 0.8) / 1.3));
+      ground = H - 24 - Math.max(0, (H - 60 - w * 0.8 - bw * 1.1) * 0.35);
+    }
+    field.style.setProperty("--w", `${w}px`);
+    bomb.style.setProperty("--bw", `${bw}px`);
+    settle();
+    // O schimbare mare (tastatura, bomba la mine) se vede ca o creștere, nu ca un salt.
+    if (calm || !was || !w || Math.abs(was / w - 1) < 0.08) return;
+    for (const s of spots) s?.g.animate({ scale: [was / w, 1] }, SLIDE);
+    bomb.firstChild.animate({ scale: [wasB / bw, 1] }, SLIDE);
+  };
+  /** Intră și iese din scena „mea”, după stare: abia când bomba a ajuns în mâini, până pleacă din ele. */
+  const look = (now) => {
+    const { state } = stage, mine = state.phase === "playing" && state.holder === stage.me && now >= state.startedAt && !flight && round === state.seq && passes === state.passes;
+    if (mine === solo) return;
+    const before = bomb.style.transform, n = stage.playerOf(stage.me)?.lives ?? 0;
+    solo = mine;
+    if (solo) lives.innerHTML = `Viețile tale<span role="img" aria-label="${n}">${heart().repeat(n)}${heart("dusa").repeat(Math.max(0, state.settings.lives - n))}</span>`;
+    ctx.el.classList.toggle("mea", solo);
+    fit(stage.el.clientWidth, stage.el.clientHeight);
+    if (solo && before && !calm) bomb.animate({ transform: [before, bomb.style.transform] }, SLIDE);
+  };
+  // Răspunsul se scrie doar la rândul tău; câmpul rămâne focalizat, ca tastatura să nu se închidă.
+  ctx.on("input", ".scrie input", (el) => { const { state } = stage; if (state.phase !== "playing" || state.holder !== stage.me || stage.serverNow() < state.startedAt) el.value = ""; });
+  ctx.on("mousedown", ".rand3", (_, e) => e.preventDefault()); // o atingere pe răspunsurile folosite n-ar trebui să închidă tastatura
 
   const put = (i, id, enter) => {
     const old = spots[i], p = stage.playerOf(id);
@@ -58,8 +111,8 @@ function scene(stage) {
   };
 
   /** Drumul prin aer: o parabolă până în mâinile celuilalt; pornește cu cât a întârziat mesajul. */
-  function fly(from, to, elapsed) {
-    const a = handsOf(from), z = handsOf(to), top = Math.min(a.y, z.y) - Math.min(H * 0.22, bw * 0.8), steps = 14;
+  function fly(from, to, elapsed, a = handsOf(from)) {
+    const z = handsOf(to), top = Math.min(a.y, z.y) - Math.min(H * 0.22, bw * 0.8), steps = 14;
     const at = (k) => ({ x: a.x + (z.x - a.x) * k, y: (1 - k) ** 2 * a.y + 2 * k * (1 - k) * (2 * top - (a.y + z.y) / 2) + k * k * z.y });
     const spin = Math.sign(z.x - a.x || 1) * 360;
     flight = bomb.animate(Array.from({ length: steps + 1 }, (_, i) => { const k = i / steps, p = at(k); return { transform: `translate(${p.x}px, ${p.y}px) rotate(${spin * k}deg)` }; }), { duration: BOMB.flight });
@@ -111,19 +164,12 @@ function scene(stage) {
   }
 
   return {
-    fit(width, height) {
-      W = width;
-      H = height;
-      w = Math.min(W * 0.54, (H - 24) / 1.5, 260);
-      // Unde e loc, bomba crește până iese mai mare decât cel care o ține.
-      bw = Math.min(w * 1.02, Math.max(w * 0.72, (H - 60 - w * 0.8) / 1.3));
-      ground = H - 24 - Math.max(0, (H - 60 - w * 0.8 - bw * 1.1) * 0.35);
-      field.style.setProperty("--w", `${w}px`);
-      bomb.style.setProperty("--bw", `${bw}px`);
-      settle();
-    },
+    fit,
     update() {
       const { state } = stage, { holder, players, alive } = state, first = round === null, late = stage.serverNow() - state.since > 0;
+      const hands = solo ? handsOf(spots.findIndex((s) => s?.id === stage.me)) : undefined; // de aici pleacă bomba când scena se strânge la loc
+      look(stage.serverNow());
+      if (holder !== stage.me && input()?.value) input().value = "";
       if (round !== state.seq) {
         round = state.seq;
         passes = state.passes;
@@ -147,7 +193,7 @@ function scene(stage) {
         settle();
         if (thrower && used?.by === thrower.id) { stage.ticket(thrower.el, used.name); face(thrower.g, "win", 1100); hop(thrower.g); thrower.g.classList.remove("tremura"); }
         if (spots[to]) face(spots[to].g, "panica");
-        if (to >= 0 && to !== from && !calm) fly(from, to, stage.serverNow() - (state.since - BOMB.flight));
+        if (to >= 0 && to !== from && !calm) fly(from, to, stage.serverNow() - (state.since - BOMB.flight), hands);
         else rest();
       }
       mood();
@@ -161,6 +207,7 @@ function scene(stage) {
     },
     frame(now, dt) {
       const { state } = stage;
+      look(now);
       if (!told && state.holder === stage.me && state.phase === "playing" && now >= state.startedAt) mineNow();
       if (state.phase !== "playing" || calm || bomb.hidden) return;
       // Scânteile ies din capătul fitilului, tot mai dese.
@@ -180,6 +227,6 @@ export const create = (kit) => knockoutUI(kit, {
   everyone: true,
   tag: (p) => `<i>${heart()}${p.lives}</i>`,
   turn: ({ holder }, me, t) => ({ mine: holder === me, hint: holder === me ? "Scrie și pasează" : `Bomba e la ${t?.called(holder)}` }),
-  strip: ({ used }) => (used.length ? `<ul class="spuse">${[...used].reverse().slice(0, 14).map((u) => `<li>${esc(u.name)}</li>`).join("")}</ul>` : ""),
+  strip: ({ used }) => (used.length ? `<span>Folosite</span><ul class="spuse">${[...used].reverse().map((u) => `<li>${esc(u.name)}</li>`).join("")}</ul>` : ""),
   score: (n) => (n === 1 ? "a pasat bomba o dată" : n ? `a pasat bomba de ${many(n, "", "ori")}` : "n-a pasat bomba"),
 });
