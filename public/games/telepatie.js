@@ -11,7 +11,7 @@ import { $, calm, clamp, esc, fitText, html, replay, shake } from "../ui.js";
 import { COLOR, ballotUI } from "./ballot.js";
 import { crier, particles, podiumUI } from "./knockout.js";
 import { OPTIONS as MARATON } from "./maraton.js";
-import { RULE, roundsUI, summaryOf } from "./rounds.js";
+import { RULE, aside, roundsUI, summaryOf } from "./rounds.js";
 
 export const OPTIONS = { without: MARATON.without, rounds: RULE.rounds };
 export const summary = summaryOf(OPTIONS);
@@ -27,7 +27,7 @@ export const create = (kit) => roundsUI(kit, (t) => {
     ctx.el.classList.add("ecran", "lupta", "j-telepatie");
     ctx.el.innerHTML = `<div class="plansa joasa tema" style="${on(colors()[cat] ?? COLOR[info.domain] ?? "#fff")}"><header class="bord">${EXIT}<h1 class="tt">${esc(info.label)}</h1><strong class="tt" role="timer"></strong></header><img src="/img/obj/${info.art}.webp" alt="" decoding="async"><b class="start gros" aria-hidden="true"></b></div><div class="fitil"><i></i></div>
       <div class="arena"><canvas class="raze4" aria-hidden="true"></canvas><div class="actori"></div><canvas class="praf4" aria-hidden="true"></canvas><div class="strigat" aria-hidden="true"></div></div>
-      <div class="rand3" hidden></div><div class="maini">${plays ? `<form class="scrie" autocomplete="off"><input maxlength="${MAX_ANSWER}" value="${esc(t.draft.answers[cat])}" aria-label="Răspunsul tău" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="send" /><button aria-label="Trimite">${ICON.check}</button></form>` : '<p class="astept4">Runda e în curs. Intri la următoarea.</p>'}</div>
+      <div class="rand3" hidden></div><div class="maini">${plays ? `<form class="scrie" autocomplete="off"><input maxlength="${MAX_ANSWER}" value="${esc(t.draft.answers[cat])}" aria-label="Răspunsul tău" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="send" /><button aria-label="Trimite">${ICON.check}</button></form>` : `<p class="astept4">${aside(t.self())}</p>`}</div>
       <div class="bara" hidden><button class="gata4"></button><button class="alb incheie" hidden><span>Încheie</span></button></div><p class="sr" role="status"></p>`;
     const title = ctx.$("h1"), timer = ctx.$("[role=timer]"), start = ctx.$(".start"), fuse = ctx.$(".fitil"), bar = ctx.$(".fitil i"), arena = ctx.$(".arena"), field = ctx.$(".actori"), row = ctx.$(".rand3"), hands = ctx.$(".maini"), foot = ctx.$(".bara"), ready = ctx.$(".gata4"), input = ctx.$(".scrie input"), rays = ctx.$(".raze4"), said = ctx.$("[role=status]");
     const dust = particles(ctx.$(".praf4")), shout = crier(ctx, ctx.$(".strigat"), arena, said), g = rays.getContext("2d"), dpr = Math.min(2, devicePixelRatio);
@@ -257,15 +257,15 @@ export const create = (kit) => roundsUI(kit, (t) => {
     /** Rândul de sub scenă și butonul „Gata”, după prezentare. */
     const draw = () => {
       if (!done) return;
-      const { players, round, settings } = t.state, last = round >= settings.rounds, mine = t.self()?.ready, count = players.filter((p) => p.ready).length, enough = last || players.filter((p) => p.online).length >= MIN_PLAYERS, force = mine && t.isHost(), c = picked && cellOf(picked);
+      const { round, settings } = t.state, players = t.state.players.filter((p) => !p.watching), plays = !t.self()?.watching, last = round >= settings.rounds, mine = t.self()?.ready, count = players.filter((p) => p.ready).length, enough = last || players.filter((p) => p.online).length >= MIN_PLAYERS, force = mine && t.isHost(), c = picked && cellOf(picked);
       const several = units.length > 1 && new Set([...people.keys()].map((id) => cellOf(id)).filter((x) => x && x.status !== "empty").map(rootOf)).size > 1;
       const text = streak ? "" : c ? `<div class="detaliu"><p><b>${esc(t.written(c))}</b><small>${several ? "Atinge norul care înseamnă același lucru" : esc(t.verdict(c, cat))}</small></p>${t.actionOn(cat, picked, c)}</div>` : several ? '<p class="sfat4">Doi nori înseamnă același lucru? Atinge-i pe rând.</p>' : "";
       if (row.drawn !== text) row.innerHTML = row.drawn = text;
       row.hidden = !text;
       for (const b of ctx.$$(".nor4")) { const own = cellOf(b.dataset.of); b.setAttribute("aria-pressed", Boolean(c && own && rootOf(own) === rootOf(c))); }
       ctx.el.classList.toggle("alege4", Boolean(c));
-      ready.disabled = Boolean(streak) || (mine && !(force && enough));
-      ready.innerHTML = streak ? "Se adună punctele" : force ? `<span>${last ? "Vezi podiumul" : "Pornește acum"}</span>` : mine ? `Aștept ceilalți, ${count} din ${players.length}` : `<span>Gata${count ? `<small>${count} din ${players.length}</small>` : ""}</span>`;
+      ready.disabled = Boolean(streak) || !plays || (mine && !(force && enough));
+      ready.innerHTML = streak ? "Se adună punctele" : !plays ? "Doar privești" : force ? `<span>${last ? "Vezi podiumul" : "Pornește acum"}</span>` : mine ? `Aștept ceilalți, ${count} din ${players.length}` : `<span>Gata${count ? `<small>${count} din ${players.length}</small>` : ""}</span>`;
       ctx.$(".incheie").hidden = !t.isHost() || last || Boolean(streak);
     };
 

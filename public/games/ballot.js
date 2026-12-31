@@ -30,7 +30,7 @@ export function ballotUI(t, times) {
     let drawn = null, mine = null, shown = null, who = "", closed = false;
     const pick = (i) => { if (t.state.phase === "choosing") { mine = i; t.send("pick", { i, n: t.state.rerolls }); update(); } };
     const update = () => {
-      const { options, choice, rerolls, players, chosen, phase, pick: saved } = t.state, open = phase === "choosing", tint = colors();
+      const { options, choice, rerolls, chosen, phase, pick: saved } = t.state, players = t.state.players.filter((p) => !p.watching), plays = players.some((p) => p.id === t.me), open = phase === "choosing" && plays, tint = colors();
       if (drawn !== rerolls) {
         drawn = rerolls;
         mine = saved;
@@ -50,7 +50,7 @@ export function ballotUI(t, times) {
       more.setAttribute("aria-pressed", mine === "altele");
       title.textContent = choice ? (choice.tie ? "Alege norocul" : "Ați ales") : rerolls ? "Altele" : "Ce jucăm?";
       said.textContent = choice ? (Object.values(choice.counts).some(Boolean) ? t.infoOf(choice.winner).label : "N-a votat nimeni")
-        : `${mine === "altele" ? "Vrei altele. " : mine != null ? "Ai votat, te poți răzgândi. " : "Vot secret. "}${voted} din ${online} au ales`;
+        : !plays ? "Doar privești jocul acesta." : `${mine === "altele" ? "Vrei altele. " : mine != null ? "Ai votat, te poți răzgândi. " : "Vot secret. "}${voted} din ${online} au ales`;
       if (!choice || closed) return;
       closed = true;
       // Întâi voturile pe fiecare bandă, apoi cele pierzătoare ies din ecran.

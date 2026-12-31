@@ -7,7 +7,7 @@ import { hashPassword, verifyPassword } from "./password.js";
 import { INVITE_MS, Social } from "./hub.js";
 import { saveGame } from "./history.js";
 import { saveReport } from "./reports.js";
-import { active, byId, command, conclude, createRoom, isExpired, join, mayReact, nextWake, privateState, publicState, reportOf, setOffline, tick } from "./game.js";
+import { command, conclude, createRoom, isExpired, join, mayReact, nextWake, present, privateState, publicState, reportOf, seatOf, setOffline, tick } from "./game.js";
 import { MAX_PLAYERS, REACTIONS, cleanName } from "../public/shared/rules.js";
 import { playable } from "../public/shared/games.js";
 import { WORDS, readWords, saveProposals } from "./words.js";
@@ -34,12 +34,12 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/rooms" && request.method === "POST") {
       // Fără joc, camera îl așteaptă din lobby; aplicațiile dinainte de alegerea jocului nu trimit nimic și joacă Clasic.
-      const { mode = "classic" } = (await request.json().catch(() => null)) ?? {};
+      const { mode = "classic", party = false } = (await request.json().catch(() => null)) ?? {};
       if (mode !== null && !playable(mode)) return new Response("Jocul ăsta vine în curând.", { status: 400 });
       for (let i = 0; i < 5; i++) {
         const bytes = crypto.getRandomValues(new Uint8Array(6));
         const code = [...bytes].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
-        if (await env.ROOMS.getByName(code).create(code, mode)) return Response.json({ code });
+        if (await env.ROOMS.getByName(code).create(code, party === true ? null : mode, party === true)) return Response.json({ code });
       }
       return new Response("Încearcă din nou.", { status: 503 });
     }
@@ -80,8 +80,8 @@ export default {
 /** Aplicațiile instalate înainte de M7.2 știu doar primele zece personaje și s-ar opri la restul. De scos după ce se actualizează toate. */
 const legacy = (state) => JSON.parse(JSON.stringify(state, (key, value) => (key === "char" ? value % 10 : value)));
 
-/** Aplicațiile dinainte de M8 știu doar Clasic, cele dinainte de M8.2 nu știu votul din Maraton, iar jocurile de eliminare au venit cu M9, Telepatie, Lanț și Licitația cu M10, Cucerește alfabetul și Ghicește cu M11. La reîncărcare o primesc pe cea nouă. */
-const outdated = (mode, v = 0) => v < ({ classic: 0, fulger: 3, unic: 3, maraton: 4, bomba: 5, supravietuire: 5, ultimul: 5, alfabet: 7, ghiceste: 7 }[mode] ?? (mode ? 6 : 3));
+/** Aplicațiile dinainte de M8 știu doar Clasic, cele dinainte de M8.2 nu știu votul din Maraton, iar jocurile de eliminare au venit cu M9, Telepatie, Lanț și Licitația cu M10, Cucerește alfabetul și Ghicește cu M11, Party cu M12. La reîncărcare o primesc pe cea nouă. */
+const outdated = ({ mode, party }, v = 0) => v < (party ? 8 : { classic: 0, fulger: 3, unic: 3, maraton: 4, bomba: 5, supravietuire: 5, ultimul: 5, alfabet: 7, ghiceste: 7 }[mode] ?? (mode ? 6 : 3));
 const OUTDATED = "Închide și redeschide aplicația ca să primești jocurile noi.";
 
 /** O cameră = un Durable Object. Aici sunt doar conexiunile, salvarea și alarma; regulile sunt în game.js. */
@@ -103,9 +103,9 @@ export class Room extends DurableObject {
     });
   }
 
-  create(code, mode) {
+  create(code, mode, party) {
     if (this.room) return false;
-    this.room = createRoom(code, Date.now(), mode);
+    this.room = createRoom(code, Date.now(), mode, party);
     this.commit();
     return true;
   }
@@ -134,7 +134,7 @@ export class Room extends DurableObject {
 
     if (msg.t === "join") {
       if (id || ws.joining) return;
-      if (outdated(this.room.mode, msg.v)) return ws.close(REFUSED, OUTDATED); // fără loc în cameră, altfel ar rămâne în partidă un jucător absent
+      if (outdated(this.room, msg.v)) return ws.close(REFUSED, OUTDATED); // fără loc în cameră, altfel ar rămâne în partidă un jucător absent
       const refused = msg.v >= 4 ? RENAME : REFUSED; // aplicația veche nu știe codul care cere alt nume
       // Cine revine pe locul lui cu același nume nu mai e verificat: reconectarea nu depinde de baza de date.
       if (!this.room.players.some((p) => p.token === msg.token && p.name === cleanName(msg.name))) {
@@ -214,22 +214,22 @@ export class Room extends DurableObject {
     const seat = ws.deserializeAttachment();
     if (!mayReact(this.room, id) || !Object.hasOwn(REACTIONS, r) || now - (seat.reacted ?? 0) < REACT_MS) return;
     ws.serializeAttachment({ ...seat, reacted: now });
-    for (const other of this.ctx.getWebSockets()) if (other.deserializeAttachment().id) this.send(other, { t: "react", id, r, to: to !== id && byId(this.room, to)?.id });
+    for (const other of this.ctx.getWebSockets()) if (other.deserializeAttachment().id) this.send(other, { t: "react", id, r, to: to !== id && seatOf(this.room, to)?.id });
   }
 
   /** Cheamă un prieten în lobby. Camera ține minte pe cine a chemat, ca aceeași invitație să nu plece de două ori. */
   async invite(ws, id, user, now) {
-    const { room } = this, from = byId(room, id), answer = (state) => this.send(ws, { t: "invited", user, state });
+    const { room } = this, from = seatOf(room, id), answer = (state) => this.send(ws, { t: "invited", user, state });
     if (!from?.user || !/^[0-9a-f-]{36}$/.test(user) || room.phase !== "lobby") return;
-    if (active(room).some((p) => p.user === user)) return answer("here");
-    if (active(room).length >= MAX_PLAYERS) return answer("full");
+    if (present(room).some((p) => p.user === user)) return answer("here");
+    if (present(room).length >= MAX_PLAYERS) return answer("full");
     const invites = (room.invites ??= {}), old = invites[user];
     if (old && now - old.at < INVITE_MS) return answer(old.no ? "declined" : "sent");
     invites[user] = { by: id, at: now };
     let state = "offline";
     try {
       state = await this.env.SOCIAL.getByName("all").invite({ id: from.user, name: from.name, char: from.char }, user,
-        { code: room.code, players: active(room).length, max: MAX_PLAYERS, mode: room.mode, settings: room.settings });
+        { code: room.code, players: present(room).length, max: MAX_PLAYERS, mode: room.mode, settings: room.party ? null : room.settings, party: Boolean(room.party) });
     } catch (e) { console.error("Invitația nu a plecat:", e); }
     if (state !== "sent") delete invites[user];
     if (this.room) this.commit(false);
@@ -256,13 +256,13 @@ export class Room extends DurableObject {
   /** De ce nu se mai poate intra, sau null. */
   refusal() {
     if (!this.room) return "Camera nu mai există.";
-    return active(this.room).length >= MAX_PLAYERS ? "Camera s-a umplut între timp." : null;
+    return present(this.room).length >= MAX_PLAYERS ? "Camera s-a umplut între timp." : null;
   }
 
   /** Spune hub-ului cine e în cameră și dacă se joacă, doar când se schimbă ceva și doar pentru conturi. */
   report() {
-    const users = this.room ? [...new Set(active(this.room).filter((p) => p.user && p.offlineSince == null).map((p) => p.user))] : [];
-    const playing = Boolean(this.room) && !["lobby", "finished"].includes(this.room.phase), told = users.length ? `${playing} ${users}` : "";
+    const users = this.room ? [...new Set(present(this.room).filter((p) => p.user && p.offlineSince == null).map((p) => p.user))] : [];
+    const run = this.room?.party?.run, playing = Boolean(this.room) && (run ? !run.over : !["lobby", "finished"].includes(this.room.phase)), told = users.length ? `${playing} ${users}` : "";
     if (told === (this.told ?? this.room?.told ?? "")) return;
     this.told = told;
     if (this.room) this.room.told = told;
@@ -295,7 +295,7 @@ export class Room extends DurableObject {
     const state = publicState(this.room, Date.now());
     for (const ws of this.ctx.getWebSockets()) {
       const { id, v } = ws.deserializeAttachment();
-      if (id && outdated(this.room.mode, v)) ws.close(REFUSED, OUTDATED);
+      if (id && outdated(this.room, v)) ws.close(REFUSED, OUTDATED);
       else if (id) this.send(ws, { ...(v ? state : legacy(state)), ...privateState(this.room, id) });
     }
   }

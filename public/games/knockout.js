@@ -30,7 +30,7 @@ export const heart = (cls = "") => `<img class="${cls}" src="/img/obj/inima.webp
  *   why(msg, t)                opțional: motivul unui răspuns respins, unde nu e cel obișnuit; once: după o greșeală câmpul rămâne gol
  *   score(n)                   ce înseamnă scorul, pe podium
  */
-export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serverNow, self, isHost, nameOf, user, social, post }, game) {
+export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, skip, serverNow, self, isHost, nameOf, user, social, post }, game) {
   let state = null, me = null, drawnFor = null;
   const infoOf = (id) => state.cats?.[id] ?? catOf(id);
   const playerOf = (id) => state.players.find((p) => p.id === id);
@@ -215,7 +215,7 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
   }
 
   return {
-    screens: { choose: vote.choose, arena, podium: podiumUI({ send, isHost, changeGame, user, social }, t, game.score) },
+    screens: { choose: vote.choose, arena, podium: podiumUI({ send, isHost, changeGame, skip, user, social }, t, game.score) },
     route(open) {
       if (state.phase === "finished") return open("podium", state.seq);
       if (vote.choosing()) return open("choose", state.seq);
@@ -235,7 +235,7 @@ export function knockoutUI({ send, note, ask, route, exitRoom, changeGame, serve
 }
 
 /** Podiumul 3D, pentru toate jocurile cu arenă. `score(n)`: ce înseamnă scorul. */
-export function podiumUI({ send, isHost, changeGame, user, social }, t, score) {
+export function podiumUI({ send, isHost, changeGame, skip, user, social }, t, score) {
   return (ctx) => {
     const { state, me } = t, rank = state.standings, [first] = rank, winners = rank.filter((p) => p.rank === 1), tie = winners.length > 1, three = rank.slice(0, 3), kind = rank.length < 3 ? "podium-doi" : three[2].rank === 2 ? "podium-egal" : "podium", accounts = new Map();
     const who = winners.map((p) => (p.id === me ? "Tu" : p.name)).sort((a, b) => (b === "Tu") - (a === "Tu"));
@@ -266,7 +266,7 @@ export function podiumUI({ send, isHost, changeGame, user, social }, t, score) {
       ctx.after(9000, () => { clearInterval(id); face(won, "win"); others.forEach((g) => face(g, "happy")); });
     }
     ctx.raf((dt) => { dust.step(dt); });
-    ctx.on("click", ".again", () => send("rematch"));
+    ctx.on("click", ".again", () => (t.state.party ? skip() : send("rematch")));
     ctx.on("click", ".altul", changeGame);
     ctx.on("click", "[data-i]", (b) => { b.disabled = true; send("propose", { i: Number(b.dataset.i) }); });
     ctx.on("click", "[data-om]", async (b) => {
@@ -278,9 +278,9 @@ export function podiumUI({ send, isHost, changeGame, user, social }, t, score) {
     });
     const update = () => {
       const { state } = t;
-      ctx.$(".again").disabled = !isHost();
-      ctx.$(".again").innerHTML = isHost() ? "<span>Revanșă</span>" : "Revanșa o pornește gazda";
-      ctx.$(".altul").hidden = !isHost();
+      ctx.$(".again").disabled = !state.party && !isHost();
+      ctx.$(".again").innerHTML = state.party ? `<span>${state.party.run.over ? "Podiumul Party" : "Clasament Party"}</span>` : isHost() ? "<span>Revanșă</span>" : "Revanșa o pornește gazda";
+      ctx.$(".altul").hidden = !isHost() || Boolean(state.party);
       for (const p of state.players) if (p.user) accounts.set(p.id, p.user); // rămân și după ce jucătorul iese
       ctx.$$("[data-p]").forEach((li) => {
         const id = accounts.get(li.dataset.p), box = $(".fa", li), str = !user() || !id || id === user().id ? "" : `${social.relationTo(id) === null ? '<button class="cip l" data-om="add">Adaugă</button>' : ""}<button class="cip" data-om="open">Profil</button>`;

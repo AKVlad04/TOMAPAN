@@ -161,10 +161,15 @@ function suggest(room, id, i) {
 
 // ---------- finalul ----------
 
+/** La o partidă oprită de limita de timp Party rămân mai mulți: întâi cine are mai multe vieți sau runde câștigate. */
+function byLives(room) {
+  const by = Map.groupBy(room.alive, (id) => { const { lives, wins } = rulesOf(room).seat(room, id); return lives ?? wins ?? 0; });
+  return [...by.keys()].sort((a, b) => b - a).map((n) => by.get(n));
+}
 /** Podiumul: întâi cine a rămas, apoi ceilalți, de la ultimul ieșit la primul. Cine a plecat din cameră are locul pe care l-a pierdut. */
 function finish(room, now) {
   let rank = 1;
-  room.standings = [...(rulesOf(room).groups?.(room) ?? [room.alive]), ...[...room.out].reverse()].filter((g) => g.length).flatMap((group) => {
+  room.standings = [...(rulesOf(room).groups?.(room) ?? byLives(room)), ...[...room.out].reverse()].filter((g) => g.length).flatMap((group) => {
     const at = rank;
     rank += group.length;
     return group.map((id) => { const { name, char, score } = room.game.players[id]; return { id, name, char, score, rank: at }; });
@@ -190,7 +195,7 @@ function expire(room, now) {
   if (!online(room).length) return Object.assign(room, { deadline: null, paused: true });
   if (room.phase === "choosing") vote.tally(room, now);
   else if (room.phase === "playing") rulesOf(room).expire(room, now);
-  else if (over(room)) finish(room, now);
+  else if (over(room) || now >= (room.until ?? Infinity)) finish(room, now); // until: limita de timp dintr-un turneu Party
   else rulesOf(room).next(room, now);
 }
 /** A revenit cineva: partida oprită continuă cu o rundă nouă; viețile și scorul rămân. */

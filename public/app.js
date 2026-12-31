@@ -9,6 +9,7 @@ import { greet, pager, top } from "./flat.js";
 import { socialKit } from "./social.js";
 import { factsOf, forget, statsScreens } from "./stats.js";
 import { keepUpdated } from "./pwa.js";
+import { partyBand, partyKit } from "./party.js";
 import * as classic from "./games/classic.js";
 import * as fulger from "./games/fulger.js";
 import * as unic from "./games/unic.js";
@@ -33,7 +34,7 @@ let clockOffset = -Infinity; // ora serverului − ora telefonului
 
 // Ce ține doar de acest telefon, nu de cameră.
 let view = "welcome"; // ecranul dinaintea camerei: welcome, home, arcade, card, name, join, login, signup, profile, settings, password, stats, game, friends, find
-let intent = null; // ce urmează după nume: { code } sau { create: true }
+let intent = null; // ce urmează după nume: { code } sau { create: true, party }
 let creating = false;
 let card = "classic"; // jocul din prezentarea deschisă
 let pick = null; // jocul ale cărui reguli se aleg în prezentare
@@ -98,7 +99,7 @@ async function api(method, path, body) {
 /** Prietenii, prezența și invitațiile. Jocul merge și fără ele. */
 const social = socialKit({
   api, show, user: () => user, char: () => face0(), note, ask,
-  room: () => state && { code: state.code, playing: !["lobby", "finished"].includes(state.phase), users: state.players.map((p) => p.user) },
+  room: () => state && { code: state.code, playing: state.party?.run ? !state.party.run.over : !["lobby", "finished"].includes(state.phase), users: state.players.map((p) => p.user) },
   inviteTo: (id) => state?.phase === "lobby" && net?.send({ t: "invite", user: id }),
   enterRoom: (code) => { screen().el.inert = true; net?.send({ t: "leave" }); reset(); intent = null; enter(code); },
 });
@@ -172,7 +173,7 @@ async function begin(next) {
   intent = next;
   await loaded;
   if (!myself().name) return show("name");
-  if (next.create) return openRoom();
+  if (next.create) return openRoom(next.party);
   enter(next.code);
 }
 
@@ -181,6 +182,7 @@ function reset() {
   net = me = state = hello = null;
   newRoom = choosing = lost = false;
   for (const game of Object.values(games)) game.reset();
+  party.reset();
   clearTimeout(waitTimer);
   waitTimer = null;
   if ($("#ask").open) $("#ask").close();
@@ -203,7 +205,7 @@ function enter(code) {
   history.replaceState({}, "", `?room=${code}`);
   net?.close();
   net = connect({
-    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 7, token, name: myself().name, look: user ? { char: user.char } : look },
+    path: `/api/rooms/${code}/ws`, hello: { t: "join", v: 8, token, name: myself().name, look: user ? { char: user.char } : look },
     onMessage,
     onOnline: (ok) => {
       lost = !ok && Boolean(state);
@@ -222,12 +224,12 @@ function enter(code) {
   route();
 }
 
-async function openRoom() {
+async function openRoom(forParty = false) {
   if (creating) return;
   creating = true;
   screen().update?.();
   try {
-    const res = await fetch("/api/rooms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: pick }) });
+    const res = await fetch("/api/rooms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(forParty ? { mode: null, party: true } : { mode: pick }) });
     if (!res.ok) throw new Error();
     const { code } = await res.json();
     newRoom = true;
@@ -259,18 +261,20 @@ function onMessage(msg) {
   clockOffset = Math.max(clockOffset, msg.now - Date.now());
   // Doar la prima intrare: după refresh, personajul din cameră poate fi altul pentru că așa a ales.
   if (!before && msg.phase === "lobby" && msg.code !== store("tomapan_room") && myself().char != null && self().char !== myself().char) note("Personajul tău e deja luat. Atinge-l pe cel primit ca să alegi altul.");
-  if (before && before.phase !== msg.phase) { note(""); closeSheet(); }
+  if (before && (before.phase !== msg.phase || (msg.phase === "party" && before.seq !== msg.seq))) { note(""); closeSheet(); }
   if (before && before.host !== me && msg.host === me) note("Acum ești gazda camerei.");
   store("tomapan_room", msg.code);
   if (newRoom && msg.phase === "lobby" && isHost()) {
     newRoom = false;
-    if (msg.mode && rules) send("settings", { settings: rules });
+    if (msg.party) send("party", { settings: party.settings() });
+    else if (msg.mode && rules) send("settings", { settings: rules });
   }
   const game = games[msg.mode];
   if (hello) game?.welcome(hello);
   hello = null;
   game?.update(msg, before, me);
   route();
+  party.arrived();
   drawSheet();
   social.drawKnock();
 }
@@ -281,15 +285,17 @@ const send = (t, extra) => {
 
 /** Partida fiecărui joc, cu ecranele și starea ei de pe telefon. */
 const games = Object.fromEntries(Object.entries(UI).map(([mode, ui]) => [mode, ui.create({
-  send, note, ask, route, exitRoom, changeGame, serverNow, self, isHost, nameOf, social, user: () => user, post: (msg) => net?.send(msg),
+  send, note, ask, route, exitRoom, changeGame, serverNow, self, isHost, nameOf, social, user: () => user, post: (msg) => net?.send(msg), skip: () => party.skip(),
 })]));
+/** Turneul Party: ce se vede între jocuri. */
+const party = partyKit({ state: () => state, me: () => me, send, note, ask, route, serverNow, isHost, create: () => begin({ create: true, party: true }), creating: () => creating });
 
 document.addEventListener("visibilitychange", () => { if (document.hidden) games[state?.mode]?.save(); });
 
 // ---------- ce ecran se vede ----------
 
 /** Cât de adânc e un ecran: spre unul mai puțin adânc se merge înapoi. */
-const DEPTH = { welcome: 0, home: 1, arcade: 2, join: 2, profile: 2, login: 2, signup: 2, card: 3, friends: 3, settings: 3, find: 4, password: 4, admin: 4, lobby: 5, name: 6 };
+const DEPTH = { welcome: 0, home: 1, arcade: 2, party: 2, join: 2, profile: 2, login: 2, signup: 2, card: 3, friends: 3, settings: 3, find: 4, password: 4, admin: 4, lobby: 5, name: 6 };
 function turn(old, now, done) {
   if (![old, now].every((x) => x.el.classList.contains("ecran"))) return false;
   const opening = now.name === "card";
@@ -324,7 +330,9 @@ function route() {
   clearTimeout(waitTimer);
   if (state.phase === "lobby") return choosing ? open("name", "room") : open("lobby", state.code);
   choosing = false;
-  games[state.mode].route(open);
+  const game = () => games[state.mode].route(open);
+  if (state.party && ["party", "finished"].includes(state.phase)) return party.route(open, game);
+  game();
 }
 
 // ---------- bucăți comune ----------
@@ -445,6 +453,7 @@ function swap(scene, char, from) {
 
 const own = {
   ...social.screens,
+  ...party.screens,
 
   /** Prima deschidere: gașca iese din întuneric, apoi se alege cum se intră. O atingere sare peste introducere. */
   welcome(ctx) {
@@ -506,6 +515,7 @@ const own = {
   home(ctx) {
     ctx.el.innerHTML = `<div class="acasa"><header class="cap"><button class="eu"></button><span class="sigla">${smallLogo()}</span><button class="ic pals">${ICON.friends}<span class="nr"></span></button><button class="ic" data-view="settings" aria-label="Setări">${ICON.gear}</button></header>
       <button class="banda joc-mare" style="${on("#ff6a1a")}" data-view="arcade" aria-label="Joacă: alege jocul"><span class="fata"><b class="gros">Joacă</b><img src="/img/scene/joaca.webp" alt=""><span class="porneste">${ICON.next}</span></span></button>
+      <button class="banda petrecere" style="${on("#7a4dff")}" data-view="party" aria-label="Party: mai multe jocuri la rând"><span class="fata"><span class="txt"><b class="tt">Party</b><small>Mai multe jocuri, o singură cupă</small></span><img class="dr" src="/img/scene/party.webp" alt=""></span></button>
       <button class="banda cod" style="${on("#2f6bff")}" data-view="join"><span class="fata"><span class="txt"><b class="tt mare1">Am un cod</b><span class="casute" aria-hidden="true">${"<i></i>".repeat(6)}</span></span><img class="dr" src="/img/scene/cod.webp" alt=""></span></button>
       <button class="banda ultima daily" style="${on("#ffd21a")}"><span class="fata"><span class="txt"><b class="tt mare2">Provocarea<br>zilei</b>${SOON}</span><img class="dr" src="/img/scene/zilnic.webp" alt=""></span></button></div>`;
     const eu = ctx.$(".eu"), pals = ctx.$(".pals"), nr = ctx.$(".nr");
@@ -776,13 +786,14 @@ const own = {
     ctx.on("click", ".qr3", () => openSheet(() => `${sheetHead("Scanează și intri")}<img class="qr-mare" src="/api/rooms/${code}/qr.svg" alt="Cod QR cu linkul camerei"><p class="tt cod-mare">${code}</p>`, "Codul QR al camerei", "foaie alb qr-foaie"));
     ctx.on("click", ".link", invite);
     ctx.on("click", ".call", social.openCall);
-    ctx.on("click", ".rules", rulesSheet);
-    ctx.on("click", "[data-pick]", () => (isHost() ? changeGame() : note("Jocul îl alege gazda.")));
+    ctx.on("click", ".rules", state.party ? party.configSheet : rulesSheet);
+    ctx.on("click", "[data-pick]", () => (state.party ? party.configSheet() : isHost() ? changeGame() : note("Jocul îl alege gazda.")));
     ctx.on("click", ".go", () => send("start"));
     let slotDrawn = null, goDrawn = null;
     const update = () => {
       const { mode, players, host } = state, g = GAMES[mode], n = players.length, mine = isHost(), min = g?.players[0], max = g?.players[1];
-      const now = slot(mode, { sub: g ? about(mode) : mine ? "Alegeți împreună" : `Alege gazda, ${players.find((p) => p.id === host)?.name ?? ""}`, extra: mine ? `<span class="schimba">${mode ? "Schimbă" : "Alege"}</span>` : "" });
+      const change = mine ? `<span class="schimba">${mode || state.party ? "Schimbă" : "Alege"}</span>` : "";
+      const now = state.party ? partyBand(state.party.settings, change) : slot(mode, { sub: g ? about(mode) : mine ? "Alegeți împreună" : `Alege gazda, ${players.find((p) => p.id === host)?.name ?? ""}`, extra: change });
       if (slotDrawn !== now) {
         ctx.$(".slot").innerHTML = now;
         if (slotDrawn && !calm) {
@@ -792,10 +803,10 @@ const own = {
         slotDrawn = now;
       }
       seats();
-      ctx.$(".nota").textContent = !g ? "Atinge un personaj ca să reacționezi." : UI[mode].summary(state.settings);
+      ctx.$(".nota").textContent = state.party ? party.summary() : !g ? "Atinge un personaj ca să reacționezi." : UI[mode].summary(state.settings);
       const near = social.callable().length, call = ctx.$(".call");
       if (call) call.textContent = near ? `Cheamă prieteni: ${near}` : "Cheamă prieteni";
-      const why = !mine ? "Pornește gazda" : !g ? "Alege un joc ca să începi" : onlineCount() < min ? (n < min ? `${g.name} se joacă de la ${min} jucători` : "Așteptăm să revină ceilalți") : n > max ? `${g.name} se joacă în cel mult ${max}` : state.pool === 0 ? "Nicio categorie: adaugă domenii din Reguli" : "";
+      const why = !mine ? "Pornește gazda" : state.party ? (onlineCount() < 2 ? (n < 2 ? "Party se joacă de la 2 jucători" : "Așteptăm să revină ceilalți") : party.why()) : !g ? "Alege un joc ca să începi" : onlineCount() < min ? (n < min ? `${g.name} se joacă de la ${min} jucători` : "Așteptăm să revină ceilalți") : n > max ? `${g.name} se joacă în cel mult ${max}` : state.pool === 0 ? "Nicio categorie: adaugă domenii din Reguli" : "";
       go.disabled = Boolean(why);
       if (goDrawn !== why) go.innerHTML = why ? esc(why) : label("Start", "next");
       goDrawn = why;

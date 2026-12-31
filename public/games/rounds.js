@@ -45,7 +45,10 @@ export function rivals(t, box) {
  * after: ecranul lui pentru tot ce urmează după rundă, în loc de prezentare, rezultate și clasament,
  * from(i): când a început categoria a i-a, în ms, empty(): foaia goală, sheet(answers): foaia primită la reconectare, payload(): ce se trimite din ea }.
  */
-export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, serverNow, self, isHost, nameOf, user, social }, game = () => ({})) {
+/** Ce citește cine nu joacă runda. */
+export const aside = (p) => (p?.watching ? "Doar privești jocul acesta." : "Runda e în curs. Intri la următoarea.");
+
+export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, skip, serverNow, self, isHost, nameOf, user, social }, game = () => ({})) {
   let state = null, me = null;
   let draft; // foaia proprie { seq, answers, at }; at: când s-a schimbat ultima dată fiecare răspuns, în ms de la începutul rundei
   let finalSentFor = -1;
@@ -56,7 +59,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
   let drawnSeq = -1; // runda a cărei extragere s-a încheiat pe acest telefon
   let stoppedAt = 0;
 
-  const onlineCount = () => state.players.filter((p) => p.online).length;
+  const onlineCount = () => state.players.filter((p) => p.online && !p.watching).length;
   const isPlaying = () => state.phase === "playing" || state.phase === "grace";
   const isLastRound = () => state.settings.rounds > 0 && state.round >= state.settings.rounds;
   /** La Maraton categoriile vin cu starea: administratorul le poate schimba și fără o versiune nouă a aplicației. */
@@ -251,7 +254,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
           stop.setAttribute("aria-disabled", !ready);
           setText($("small", stop), ready || phase !== "playing" ? "" : `${mine} din ${need}`);
         }
-        setText(pit, watching ? (phase === "collecting" ? "Se adună răspunsurile" : "Runda e în curs. Intri la următoarea.")
+        setText(pit, watching ? (phase === "collecting" ? "Se adună răspunsurile" : aside(self()))
           : phase === "collecting" ? "Se adună răspunsurile"
           : self()?.locked ? "Ai oprit runda. Ceilalți se grăbesc!"
           : phase === "grace" ? "Termină repede!"
@@ -497,7 +500,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
       const update = () => {
         const key = JSON.stringify(state.standings);
         if (key !== drawn) { build(Boolean(drawn)); drawn = key; }
-        const { players } = state, ready = players.filter((p) => p.ready).length, mine = self()?.ready, enough = isLastRound() || onlineCount() >= MIN_PLAYERS;
+        const players = state.players.filter((p) => !p.watching), plays = !self()?.watching, ready = players.filter((p) => p.ready).length, mine = self()?.ready, enough = isLastRound() || onlineCount() >= MIN_PLAYERS;
         for (const li of list.children) {
           const p = players.find((x) => x.id === li.dataset.p), span = $(".lane span", li), tick = $(".ico", span);
           li.classList.toggle("off", !p?.online);
@@ -507,8 +510,8 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
         ctx.$("p").textContent = !enough ? "Mai trebuie un jucător conectat" : ready ? `Gata ${ready} din ${players.length}` : `după ${roundOf().toLowerCase()}`;
         // Gazda poate merge mai departe și fără să aștepte pe toată lumea.
         const force = mine && isHost();
-        main.textContent = force ? (isLastRound() ? "Vezi podiumul" : "Pornește acum") : mine ? "Aștept ceilalți" : "Gata";
-        main.disabled = mine && !(force && enough);
+        main.textContent = !plays ? "Doar privești" : force ? (isLastRound() ? "Vezi podiumul" : "Pornește acum") : mine ? "Aștept ceilalți" : "Gata";
+        main.disabled = !plays || (mine && !(force && enough));
         end.hidden = !isHost() || isLastRound();
         bar.classList.toggle("split", !end.hidden);
       };
@@ -526,7 +529,7 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
       fitText(ctx.$("h1"), Math.round(clamp(Math.min(ctx.el.clientWidth * 0.21, ctx.el.clientHeight * 0.11), 50, 88)), 30, () => ctx.$("h1").clientWidth);
       ctx.after(60, () => ctx.el.classList.add("in"));
       ctx.after(calm ? 0 : 2150, () => { shake(ctx.el, true); ctx.el.classList.add("boom"); });
-      ctx.on("click", ".again", () => send("rematch"));
+      ctx.on("click", ".again", () => (state.party ? skip() : send("rematch")));
       ctx.on("click", ".alt", changeGame);
       ctx.on("click", ".exit2", () => ask("Ieși din cameră?", "Ies", exitRoom));
 
@@ -556,9 +559,9 @@ export function roundsUI({ post, send, ask, note, route, exitRoom, changeGame, s
         });
       }
       const update = () => {
-        ctx.$(".again").disabled = !isHost();
-        ctx.$(".alt").hidden = !isHost();
-        ctx.$(".again").textContent = isHost() ? "Revanșă" : "Aștept gazda";
+        ctx.$(".again").disabled = !state.party && !isHost();
+        ctx.$(".alt").hidden = !isHost() || Boolean(state.party);
+        ctx.$(".again").textContent = state.party ? (state.party.run.over ? "Podium Party" : "Clasament Party") : isHost() ? "Revanșă" : "Aștept gazda";
         for (const p of state.players) if (p.user) accounts.set(p.id, p.user); // rămân și după ce jucătorul iese
         ctx.$$("[data-p]").forEach((el) => {
           const id = accounts.get(el.dataset.p), { name } = rank.find((p) => p.id === el.dataset.p), meet = $(".meet", el);

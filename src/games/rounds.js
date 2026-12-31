@@ -172,7 +172,7 @@ function settle(room) {
     if (player) player.score += totals[p.id] - p.total;
     p.total = totals[p.id];
   }
-  const sorted = room.players.filter((p) => !p.left || inResults(room, p.id)).sort((a, b) => b.score - a.score);
+  const sorted = room.players.filter((p) => (!p.left && !p.watching) || inResults(room, p.id)).sort((a, b) => b.score - a.score);
   room.standings = sorted.map(({ id, name, char, score }) => ({
     id, name, char, score, rank: 1 + sorted.filter((x) => x.score > score).length,
   }));

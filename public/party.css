@@ -1,0 +1,59 @@
+/* M12 Party: secțiunea din Home, configurarea, clasamentul dintre jocuri, anunțul și podiumul final. Pe același unghi și cu aceleași benzi ca arcade.css. */
+.acasa{grid-template-rows:auto minmax(0,2.05fr) minmax(0,1.3fr) minmax(0,.95fr) minmax(0,.9fr)}
+.petrecere .txt b{font-size:min(46px,11.6cqw,7cqh);color:#ffd21a}.petrecere .txt small{font-size:min(14.5px,3.8cqw)!important;width:38cqw;text-wrap:balance}
+.acasa .petrecere .dr{height:calc(100% - var(--d)*.95);bottom:calc(var(--d)*.42);right:2px;max-width:56cqw}
+/* configurarea */
+.s-party .coperta{height:calc(clamp(190px,33cqh,300px) + var(--sa))}.s-party .coperta .gros{top:calc(54px + var(--sa));color:#ffd21a}.s-party .coperta img{left:5%;width:90%}
+.s-party .forma{margin:14px 0 18px}.s-party .forma .setari{padding:0}
+.setare.cinci div{display:grid;grid-template-columns:repeat(5,1fr)}
+.setare .piese{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.setare .piesa,.urma .piesa{position:relative;height:auto;aspect-ratio:1/.98;padding:5px 4px 8px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:hidden;background:var(--gri2);color:var(--stins);text-align:center;transition:background .14s}
+.piesa img{flex:1;min-height:0;width:100%;object-fit:contain;transform:rotate(var(--u));opacity:.38;transition:transform .2s var(--sare),opacity .14s}
+.piesa b{display:block;font:900 min(14px,3.6cqw)/1.05 Archivo;font-stretch:108%;letter-spacing:-.02em;margin-top:4px;white-space:normal;text-wrap:balance}.piesa small{display:block;font:700 11.5px/1.15 Archivo;margin-top:2px;white-space:normal}
+.setare .piesa[aria-pressed=true]{background:var(--c);color:var(--t,var(--ink))}.piesa[aria-pressed=true] img{opacity:1}
+.semn5{position:absolute;right:0;top:0;min-width:30px;height:28px;padding:0 6px;display:grid;place-items:center;background:var(--ink);color:#fff;font:900 16px Archivo;clip-path:polygon(0 0,100% 0,100% 100%,7px 100%);animation:bum2 .24s var(--sare)}.semn5 .ico{width:15px!important;height:15px!important}
+.cat5{font-weight:700;color:#ffd21a;margin-top:14px}.foaie .cat5{padding:0 0 16px}.foaie .setari+.cat5{margin-top:-4px}
+/* traseul: jocurile turneului, în ordine */
+.traseu{flex:none;display:grid!important;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:4px;padding:2px 14px 8px;width:100%}
+.traseu i{position:relative;height:48px;display:grid;place-items:center;background:var(--c,var(--gri2));font:900 21px Archivo;color:var(--stins);overflow:hidden;clip-path:polygon(0 3px,100% 0,100% calc(100% - 3px),0 100%)}
+.traseu img{width:100%;height:42px;object-fit:contain;transform:rotate(var(--u))}.traseu .jucat{filter:saturate(.35) brightness(.55)}
+.traseu .urmeaza5{box-shadow:inset 0 0 0 3px #fff}.traseu i>b{position:absolute;right:0;bottom:0;width:20px;height:18px;display:grid;place-items:center;background:var(--ink);color:#fff}.traseu i>b .ico{width:12px;height:12px}
+/* clasamentul: rândurile sunt așezate din --y, ca schimbul de locuri să se vadă */
+.clasa{flex:1 1 0;min-height:0;position:relative;margin:2px 0 4px;overflow:hidden auto;scrollbar-width:none}
+.clasa li{position:absolute;left:0;right:0;top:0;height:calc(var(--h) - 3px);display:flex;align-items:center;gap:4px;padding-right:14px;background:var(--gri);transform:translateY(var(--y))}
+.clasa.viu li{transition:transform .62s cubic-bezier(.4,1.25,.5,1)}.clasa .urca5{z-index:2}
+.clasa .loc5{width:46px;height:100%;display:grid;place-items:center;background:var(--c);color:var(--ink);font-size:min(23px,calc(var(--h)*.5));flex:none}
+.clasa .g{--w:min(92px,calc(var(--h)*1.5));margin:calc(var(--h)*.08) -4px 0 -6px;flex:none}
+.clasa em{flex:1;min-width:0;font:900 min(18px,calc(var(--h)*.42))/1.15 Archivo;font-stretch:108%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.clasa .eu{background:var(--gri2)}.clasa .dus .g{opacity:.4}
+.clasa strong{min-width:52px;text-align:right;font-size:min(27px,calc(var(--h)*.6));font-variant-numeric:tabular-nums}
+.plus5{font:900 min(16px,calc(var(--h)*.42))/1 Archivo;padding:5px 9px;background:#ffd21a;color:var(--ink);opacity:0;flex:none;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}.primit .plus5{opacity:1;animation:bum2 .3s var(--sare)}
+.semn6{position:absolute;left:33px;bottom:0;width:24px;height:min(22px,70%);display:none;place-items:center;background:var(--lime);color:var(--ink);z-index:1;box-shadow:0 0 0 2px var(--ink)}.semn6 .ico{width:14px;height:14px}.clasa .gata .semn6{display:grid}
+/* ce urmează: banda jocului sau votul */
+.urma{flex:none}.urma h2{padding:2px 18px 7px;font-size:min(20px,5.3cqw)}.urma .piese{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;padding:0 14px}
+.urma .piesa{background:var(--c);color:var(--t,var(--ink));height:min(128px,17cqh);aspect-ratio:auto}.urma .piesa img{opacity:1}.urma .piese:has([aria-pressed=true]) .piesa[aria-pressed=false]{filter:brightness(.5) saturate(.7)}.urma .piesa[aria-pressed=true] img{transform:rotate(4deg) scale(1.08)}
+.s-turneu .urma.slot .banda{--h:84px}.s-turneu .urma.slot .txt{display:flex;flex-direction:column-reverse}.s-turneu .urma.slot .txt small{margin:0 0 3px}.s-turneu>.nota{padding:8px 16px 9px;min-height:35px}.s-turneu .bord h1{font-size:min(28px,6.7cqw);min-width:0}
+/* programul, în foaia de jos */
+.program5{display:grid;gap:4px;margin-bottom:16px}.program5 li{display:flex;align-items:center;gap:12px;height:62px;padding-right:12px;background:var(--gri2)}.program5 img{width:84px;height:100%;padding:5px;object-fit:contain;background:var(--c);flex:none}
+.program5 b{display:block;font:900 16.5px/1.2 Archivo;font-stretch:108%}.program5 small{display:block;color:var(--stins);font-size:13.5px;overflow-wrap:anywhere}.program5 .urmeaza5{box-shadow:inset 0 0 0 3px #fff}.program5 .jucat img{filter:saturate(.4) brightness(.7)}
+/* anunțul */
+.s-urmeaza .anunt{flex:1}.anunt .bord p{font-size:min(20px,5.4cqw);transform:rotate(var(--u))}.anunt>.gros{position:absolute;left:20px;top:calc(76px + var(--sa));animation:titlu .34s .12s var(--sare) backwards;z-index:1}
+.anunt>img{position:absolute;left:6%;width:88%;bottom:var(--d);object-fit:contain;transform:rotate(var(--u));animation:intra5 .5s .2s var(--sare) backwards}@keyframes intra5{from{transform:translateY(30%) rotate(8deg) scale(.6);opacity:0}}
+.sub5{flex:none;text-align:center;padding:14px 18px calc(16px + env(safe-area-inset-bottom))}.sub5 p{font-size:min(20px,5.2cqw);line-height:1.15;text-wrap:balance}.sub5 small{display:block;min-height:20px;margin-top:6px;color:var(--stins);font:700 14.5px/1.35 Archivo}.sub5 .votanti{margin-top:10px}
+/* podiumul Party */
+.gala .arcada{position:absolute;left:50%;top:calc(var(--sus) + 4px);width:max(108%,400px);max-width:none;translate:-50% 0;opacity:.95}
+.raze{position:absolute;left:50%;top:56%;width:230%;aspect-ratio:1;translate:-50% -50%;background:repeating-conic-gradient(#ffd21a 0 7deg,#0000 7deg 20deg);opacity:.2;-webkit-mask:radial-gradient(#000 12%,#0000 62%);mask:radial-gradient(#000 12%,#0000 62%);animation:roata 60s linear infinite}@keyframes roata{to{rotate:360deg}}
+.final5 .gala{flex:1.75 1 0}.final5 .titlu3 h1{color:#ffd21a}.final5 .titlu3 p{font-size:min(18px,4.6cqw)}
+.trepte5{position:absolute;left:0;right:0;bottom:calc(var(--d)*.8 + 24px);display:flex;justify-content:center;align-items:flex-end;z-index:3}
+.om5{position:relative;width:var(--u);flex:none;animation:treapta5 .5s var(--sare) backwards}.om5.r3{animation-delay:.35s}.om5.r2{animation-delay:.85s}.om5.r1{animation-delay:1.65s;z-index:2}@keyframes treapta5{from{transform:translateY(120%);opacity:0}}
+.om5 .treapta{display:block;width:100%;position:relative}.om5 .g{--w:calc(var(--u)*1.42);position:absolute;left:50%;translate:-50% 0;bottom:calc(var(--ht) - var(--w)*.12);z-index:1}
+.om5.r1{--ht:calc(var(--u)*1.13)}.om5.r2{--ht:calc(var(--u)*.82)}.om5.r3{--ht:calc(var(--u)*.58)}
+.om5>b{position:absolute;left:2%;right:2%;top:calc(100% + 1px);z-index:2;padding:3px 5px 4px;background:var(--c);color:var(--ink);font:900 min(14px,calc(var(--u)*.15))/1.2 Archivo;font-stretch:104%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cupa5{position:absolute;left:14%;width:72%;bottom:calc(var(--ht) + var(--u)*1.02);z-index:2;animation:cupa5 .6s 2.2s var(--sare) backwards,leagan5 1.9s 2.8s ease-in-out infinite}@keyframes cupa5{from{transform:translateY(-260%) rotate(-30deg);opacity:0}}@keyframes leagan5{0%,to{transform:rotate(-4deg)}50%{transform:rotate(4deg) translateY(-4%)}}
+.cap5{display:flex;align-items:center;padding:10px 12px 8px 18px}.cap5 h2{flex:1;font-size:min(20px,5.4cqw)}
+.rez5>li{display:flex;align-items:center;background:var(--gri);border-bottom:3px solid var(--ink);min-height:72px;padding-right:12px;overflow:hidden}.rez5>.eu{background:var(--gri2)}.rez5>li>b{align-self:stretch;width:46px;display:grid;place-items:center;background:var(--c);color:var(--ink);font-size:23px;flex:none}
+.rez5 .g{--w:82px;margin:4px -4px 0 -6px;flex:none}.rez5>li>div:last-child{flex:1;min-width:0;padding:7px 0 8px}.rez5 p{display:flex;align-items:baseline;gap:8px}.rez5 em{font:900 17px/1.2 Archivo;font-stretch:108%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rez5 p small{color:var(--stins);font-size:13px;white-space:nowrap}.rez5 strong{margin-left:auto;font-size:24px}
+.rez5 ul{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}.rez5 ul li{display:flex;align-items:center;height:26px;padding-right:6px;background:var(--c);color:var(--ink)}.rez5 ul img{width:30px;height:24px;object-fit:contain}.rez5 ul b{font:900 14px Archivo;min-width:12px;text-align:center}.rez5 ul [aria-label$="–"]{filter:grayscale(1) brightness(.7)}
+.final5 .bara .again{flex:1}.final5 .bara .alb{flex:1.15;font-size:min(18px,4.8cqw)}
+@container (max-height:620px){.traseu i{height:38px}.traseu img{height:33px}.s-turneu .urma.slot .banda{--h:66px}.sub5 .votanti{display:none}.petrecere .txt small{display:none}}
+@media (max-width:350px){.s-turneu .bord .cip{padding:0 12px}.clasa strong{min-width:44px;font-size:21px}.clasa em{font-size:min(15px,calc(var(--h)*.42))}}
+@media (prefers-reduced-motion:reduce){.om5,.cupa5,.raze,.anunt>*,.primit .plus5,.semn5{animation:none!important}.clasa.viu li{transition:none}}

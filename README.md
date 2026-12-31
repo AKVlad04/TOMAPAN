@@ -24,6 +24,7 @@ Jocul public: https://tomapan.tomapan.workers.dev. Publicarea e descrisă în `d
 - `src/scoring.js` – punctaj și alegerea literei
 - `src/game.js` – starea camerei, rundele, contestațiile și votul, gazda
 - `src/games/` – regulile fiecărui joc; Bomba, Supraviețuire, Ultimul rămas, Lanț, Licitația, Cucerește alfabetul și Ghicește stau pe `knockout.js` (răspunsuri judecate pe loc, eliminări, clasament), Telepatie pe `rounds.js`, iar votul secret al categoriei e în `ballot.js`. Categoriile lor sunt alese în `public/shared/knockout.js`
+- `src/party.js` – turneul Party: alegerea jocurilor, punctele după loc și trecerea dintre jocuri, peste motoarele neschimbate; regulile comune cu telefonul sunt în `public/shared/party.js`, iar ecranele în `public/party.js`
 - `src/index.js` – Worker și Durable Objects: `Room` (conexiuni, salvare, alarmă), `Guard` (limitări, parole, căutarea în dicționar) și `Proposals` (propunerile dinainte de M8.2, mutate în D1 la prima deschidere a panoului)
 - `src/words.js` – dicționarul administrat și propunerile din partide, în D1; `src/library.js` – dicționarul văzut din panou; `src/admin.js` și `public/admin.js` – panoul; `src/names.js` – numele ocupate și rezervate
 - `src/reports.js` – raportările răspunsurilor din dicționar, în tabelul D1 `answer_reports`; nu influențează jocul

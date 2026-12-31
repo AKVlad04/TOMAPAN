@@ -8,7 +8,7 @@ import { face, guy3d, hop } from "../guy3d.js";
 import { many, noun } from "../stats.js";
 import { calm, clamp, esc, fitText, html, replay, shake } from "../ui.js";
 import { ballotUI } from "./ballot.js";
-import { RULE, rivals, roundsUI, summaryOf } from "./rounds.js";
+import { RULE, aside, rivals, roundsUI, summaryOf } from "./rounds.js";
 
 const GREEN = "#10b892";
 export const OPTIONS = {
@@ -32,7 +32,7 @@ export const create = (kit) => roundsUI(kit, (t) => {
     const { categories, startedAt, settings } = t.state, cat = t.infoOf(categories[0]), watching = !t.self()?.inRound, total = settings.seconds * 1000;
     ctx.el.classList.add("ecran");
     ctx.el.innerHTML = `<div class="plansa joasa" style="${on(colors()[cat.id] ?? GREEN)}"><header class="bord">${EXIT}<h1 class="tt">${esc(cat.label)}</h1><strong class="tt" role="timer"></strong></header>${picture(cat)}<b class="start gros" aria-hidden="true"></b></div><div class="fitil"><i></i></div><div class="rivali"></div>
-      ${watching ? '<p class="nota">Runda e în curs. Intri la următoarea.</p>' : `<form class="scrie" autocomplete="off"><input maxlength="${MAX_ANSWER}" aria-label="${esc(cat.one)}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="send" /><button aria-label="Trimite">${ICON.next}</button></form><p class="trimis"><b>0</b><span></span></p><ul class="mele curge" aria-label="Răspunsurile tale"></ul>`}`;
+      ${watching ? `<p class="nota">${aside(t.self())}</p>` : `<form class="scrie" autocomplete="off"><input maxlength="${MAX_ANSWER}" aria-label="${esc(cat.one)}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="send" /><button aria-label="Trimite">${ICON.next}</button></form><p class="trimis"><b>0</b><span></span></p><ul class="mele curge" aria-label="Răspunsurile tale"></ul>`}`;
     const input = ctx.$("input"), list = ctx.$(".mele"), sent = ctx.$(".trimis b"), timer = ctx.$("[role=timer]"), fuse = ctx.$(".fitil i"), start = ctx.$(".start");
     fitText(ctx.$("h1"), 34, 19, () => ctx.$("h1").clientWidth);
     ctx.el.classList.toggle("numara", t.serverNow() < startedAt);

@@ -328,8 +328,8 @@ export function socialKit({ api, show, user, char: myChar, note, ask, room, invi
     knock.inert = !k;
     if (!k || knock.shown === k) return;
     knock.shown = k;
-    const { from, room: { code, players, max, mode, settings: s } } = k, left = k.until - Date.now();
-    knock.innerHTML = `<div class="banda">${guy3d(from.char, "waveA", { size: "mid" })}<span class="txt"><b class="tt">${esc(from.name)}</b>te cheamă ${GAMES[mode] ? `la ${GAMES[mode].name}` : "în cameră, fără joc ales"}<br>${players} din ${max} înăuntru${s?.rounds != null ? `, ${s.rounds ? many(s.rounds, "o rundă", "runde") : "runde nelimitate"}` : ""}</span><i class="fitil"></i></div><div class="bara"><button data-k="accept">${label("Acceptă")}</button><button class="alb" data-k="decline">${label("Refuză")}</button></div>`;
+    const { from, room: { code, players, max, mode, settings: s, party } } = k, left = k.until - Date.now();
+    knock.innerHTML = `<div class="banda">${guy3d(from.char, "waveA", { size: "mid" })}<span class="txt"><b class="tt">${esc(from.name)}</b>te cheamă ${party ? "la un turneu Party" : GAMES[mode] ? `la ${GAMES[mode].name}` : "în cameră, fără joc ales"}<br>${players} din ${max} înăuntru${s?.rounds != null ? `, ${s.rounds ? many(s.rounds, "o rundă", "runde") : "runde nelimitate"}` : ""}</span><i class="fitil"></i></div><div class="bara"><button data-k="accept">${label("Acceptă")}</button><button class="alb" data-k="decline">${label("Refuză")}</button></div>`;
     react($(".g", knock), 0, left);
     if (!calm) $(".fitil", knock).animate([["100%", "0px"], ["0%", "var(--d)"]].map(([x, y]) => ({ clipPath: `polygon(0 var(--d),${x} ${y},${x} 100%,0 100%)` })), { duration: left, fill: "forwards" });
     knock.code = code;

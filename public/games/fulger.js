@@ -5,7 +5,7 @@ import { ICON } from "../art.js";
 import { EXIT } from "../flat.js";
 import { face, guy3d, hop } from "../guy3d.js";
 import { clamp, esc, replay } from "../ui.js";
-import { RULE, catOf, rivals, roundsUI, summaryOf } from "./rounds.js";
+import { RULE, aside, catOf, rivals, roundsUI, summaryOf } from "./rounds.js";
 
 export const OPTIONS = { rounds: RULE.rounds, difficulty: RULE.difficulty };
 export const summary = summaryOf(OPTIONS);
@@ -21,7 +21,7 @@ export const create = (kit) => roundsUI(kit, (t) => ({
       ctx.el.classList.add("ecran");
       ctx.el.innerHTML = `<div class="plansa" style="${on("#7a4dff")}"><header class="bord">${EXIT}<div class="pasi" aria-hidden="true">${"<i></i>".repeat(categories.length)}</div><strong class="tt" role="timer"></strong></header>
         <div class="ce"><b class="gros"></b><p class="tt"></p></div>${player ? guy3d(player.char, "happy", { size: "mid", look: [-0.6, 0.4] }) : ""}</div><div class="fitil"><i></i></div>
-        ${watching ? '<p class="nota">Runda e în curs. Intri la următoarea.</p>' : `<form class="scrie" autocomplete="off"><input maxlength="${MAX_ANSWER}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="enter" /></form>`}<div class="rivali"></div><p class="sr" role="status"></p>`;
+        ${watching ? `<p class="nota">${aside(t.self())}</p>` : `<form class="scrie" autocomplete="off"><input maxlength="${MAX_ANSWER}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="enter" /></form>`}<div class="rivali"></div><p class="sr" role="status"></p>`;
       const board = ctx.$(".plansa"), what = ctx.$(".ce"), big = ctx.$(".gros"), name = ctx.$(".ce p"), steps = ctx.$$(".pasi i"), timer = ctx.$("[role=timer]"), fuse = ctx.$(".fitil i"), input = ctx.$("input"), g = ctx.$(".plansa .g"), said = ctx.$("[role=status]");
       const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
       let step = -1, hurry = false;
